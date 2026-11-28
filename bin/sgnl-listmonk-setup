@@ -20,6 +20,11 @@ Sets:
                    ses-smtp-* credentials), header X-SES-CONFIGURATION-SET:
                    <prefix>-campaigns (aws/campaigns.tf)
   security.signed_links  on (subscriber links signed; fork sqlite.4+)
+  roles            Editor and Sender (user roles; permissions below), next to
+                   listmonk's own "Super Admin" (= our Admin). Matched by
+                   name; permissions set exactly. Nobody is moved between
+                   roles here (everyone is Super Admin for now:
+                   bin/sgnl-listmonk-sync).
   bounce.*         processing on, SES webhook on and limited to our SNS topic
                    (Terraform output campaigns_events_topic_arn); hard bounce
                    or complaint -> blocklist, 2 soft bounces -> nothing
@@ -93,6 +98,19 @@ smtp = [{"enabled": True, "exclude_from_default": False, "host": I["SGNL_SMTP_HO
 bounce_actions = {"soft": {"count": 2, "action": "none"}, "hard": {"count": 1, "action": "blocklist"},
                   "complaint": {"count": 1, "action": "blocklist"}}
 NOW = "strftime('%Y-%m-%d %H:%M:%f+00:00', 'now')"   # the fork's timestamp format
+# Roles (decided 2026-11-28): Editor writes, Sender also sends, Admin = Super
+# Admin. Permission names: the fork's permissions.json.
+EDITOR = ["lists:get_all", "lists:manage_all", "subscribers:get_all", "subscribers:manage",
+          "campaigns:get_all", "campaigns:get_analytics", "campaigns:manage_all",
+          "bounces:get", "media:get", "media:manage", "templates:get"]
+ROLES = {"Editor": EDITOR,
+         # A template change alters mail that's already scheduled: Sender only.
+         "Sender": EDITOR + ["campaigns:send", "tx:send", "templates:manage"]}
+roles_sql = "".join(
+    f"INSERT INTO roles (type, name, permissions) SELECT 'user', {q(n)}, json('[]') "
+    f"WHERE NOT EXISTS (SELECT 1 FROM roles WHERE type = 'user' AND name = {q(n)});\n"
+    f"UPDATE roles SET permissions = json({q(json.dumps(sorted(p)))}), updated_at = {NOW} "
+    f"WHERE type = 'user' AND name = {q(n)};\n" for n, p in ROLES.items())
 sql = f"""\
 .bail on
 .timeout 10000
@@ -110,7 +128,7 @@ UPDATE settings SET value = json_patch(value, {q(json.dumps({"enabled": False, "
 UPDATE settings SET value = json({q(json.dumps(bounce_actions))}), updated_at = {NOW} WHERE key = 'bounce.actions';
 UPDATE settings SET value = json_patch(value, '{{"enabled": true}}'), updated_at = {NOW}
   WHERE key = 'security.signed_links';
-UPDATE users SET email = {q(f"{ADMIN}@{DOMAIN}")}, updated_at = {NOW}
+{roles_sql}UPDATE users SET email = {q(f"{ADMIN}@{DOMAIN}")}, updated_at = {NOW}
   WHERE username = {q(ADMIN)} AND email IS NOT {q(f"{ADMIN}@{DOMAIN}")};
 SELECT 'root_url ' || (SELECT value ->> '$' FROM settings WHERE key = 'app.root_url');
 SELECT 'oidc ' || (SELECT (value ->> '$.enabled') || ' ' || (value ->> '$.provider_url') FROM settings WHERE key = 'security.oidc');
@@ -122,6 +140,7 @@ SELECT 'bounces ' || (SELECT group_concat(key || '=' || value, ' ') FROM (SELECT
   || ' ses=' || (SELECT (value ->> '$.enabled') || ' topics=' || json_array_length(value, '$.topic_arns') FROM settings WHERE key = 'bounce.ses');
 SELECT 'signed_links ' || (SELECT value ->> '$.enabled' FROM settings WHERE key = 'security.signed_links');
 SELECT 'admin ' || username || ' <' || email || '>' FROM users WHERE username = {q(ADMIN)};
+SELECT 'roles ' || (SELECT group_concat(name || ' (' || json_array_length(permissions) || ')', ', ') FROM roles WHERE type = 'user');
 COMMIT;
 """
 # The running listmonk container (Kamal service sgnl-listmonk, role web).
