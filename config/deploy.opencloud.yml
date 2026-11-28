@@ -135,7 +135,7 @@ env:
     # Default 30s. Each tick also fetches Collabora's /hosting/discovery with
     # a new HTTP client that never closes its connection (OpenCloud bug, still
     # in 9.0.0): at 30s the ports towards kamal-proxy ran out in 9.8 days
-    # (instance/docs/TODO.md). After a failed fetch the office apps stay gone until
+    # (instances/<name>/docs/TODO.md). After a failed fetch the office apps stay gone until
     # the next tick, so this is also the recovery time after a Collabora outage.
     COLLABORATION_CS3API_APP_REGISTRATION_INTERVAL: "10m"
     # --- Search inside files (Tika accessory above) ---

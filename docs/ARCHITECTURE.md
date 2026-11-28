@@ -3,7 +3,7 @@
 > **Every `bin/` command needs the instance:** `--instance <name>` as the
 > first argument (e.g. `bin/sgnl-id --instance <name> show anna`). No tool
 > falls back to one, and an environment variable doesn't choose one; the
-> names are the `SGNL_ORG_SLUG` of `instance/` and `instance.*/`. Kamal runs
+> names are the `SGNL_ORG_SLUG` of `instances/<name>/` and `instances/*/`. Kamal runs
 > through `bin/sgnl-env --instance <name> kamal ...` or `bin/sgnl-deploy`.
 > Dev environments: `bin/sgnl-dev ...` (always `dev`).
 
@@ -13,15 +13,15 @@ left out. For what SGNL is and why it exists, see `../README.md`.
 > **Examples.** Docs use example values: `example.com`, apps at
 > `<app>.sgnl.example.com`, server `203.0.113.10`, people `alice`/`bob`,
 > a co-tenant app `cotenant`. An instance's real values are in
-> `instance/sgnl.env`; its own docs (plans, TODO, original vision) in
-> `instance/docs/`. See "Your instance" below.
+> `instances/<name>/sgnl.env`; its own docs (plans, TODO, original vision) in
+> `instances/<name>/docs/`. See "Your instance" below.
 
 Personal productivity stack for `example.com`, deployed with Kamal 2
 onto the **same Hetzner VPS as `cotenant`** (`203.0.113.10`), sharing the
 `kamal-proxy` instance that already terminates TLS for `app.example.com`.
 
 Deploy steps: `docs/DEPLOY.md`. An instance keeps its own plans and TODO
-in `instance/docs/` (references to `instance/docs/...` in this repo point
+in `instances/<name>/docs/` (references to `instances/<name>/docs/...` in this repo point
 there).
 
 ## Scope: what's in Phase 1
@@ -215,23 +215,23 @@ ssh -N -R 5555:localhost:5555 root@203.0.113.10
 
 ## Your instance
 
-Everything specific to one company lives in `instance/`, its own private
+Everything specific to one company lives in `instances/<name>/`, its own private
 git repo inside this folder (ignored by this repo): the values in
-`instance/sgnl.env` (domain, server, realm (the issuer path), name prefix,
+`instances/<name>/sgnl.env` (domain, server, realm (the issuer path), name prefix,
 backup bucket, ...), the landing page tiles, the mailboxes, optional
 monitoring extras, and that company's own docs. Configs, deploy files
 and scripts read it; nothing outside it names a real company.
 
 ```bash
 git clone https://github.com/igorski89/sgnl && cd sgnl
-cp -R instance.example instance && cd instance && git init   # then edit sgnl.env
+cp -R instances/example instance && cd instance && git init   # then edit sgnl.env
 ```
 
-`instance.example/` is a complete instance with example values: every
-config renders with it (`SGNL_INSTANCE_DIR=instance.example
+`instances/example/` is a complete instance with example values: every
+config renders with it (`SGNL_INSTANCE_DIR=instances/example
 SGNL_SECRETS=dummy bin/sgnl-config-dump
 /tmp/out`). `bin/sgnl-config-diff [ref]` shows what a change does to the rendered
-configuration. `bin/sgnl-split-check` lists anything outside `instance/`
+configuration. `bin/sgnl-split-check` lists anything outside `instances/<name>/`
 that names your instance (run it before contributing back).
 
 ## Before you deploy anything

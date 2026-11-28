@@ -83,7 +83,7 @@ def enc(o):
 
 def load_config():
     if not os.path.exists(CONFIG):
-        fail(f"no {CONFIG} (see instance.example/vaultwarden/org.yaml)")
+        fail(f"no {CONFIG} (see instances/example/vaultwarden/org.yaml)")
     # {{SGNL_*}} placeholders (e.g. the company name) filled from sgnl.env.
     text = instance.render(open(CONFIG).read())
     out = subprocess.run(["ruby", "-ryaml", "-rjson", "-e", "puts JSON.dump(YAML.load($stdin.read))"],

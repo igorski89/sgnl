@@ -6,7 +6,7 @@
 //   node seed-person.mjs <user> <domain> <apps-domain> <dir>
 //
 // Logging in later with the passkey: import it with signCount = max(exported, unix seconds) (the login server marks a
-// passkey that repeats a count as cloned, for good; instance/docs/PLAN-mcp-smoke.md).
+// passkey that repeats a count as cloned, for good; instances/<name>/docs/PLAN-mcp-smoke.md).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';

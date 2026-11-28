@@ -1,5 +1,5 @@
 # Authelia (our fork) - PRODUCTION login server for SGNL, replacing Keycloak
-# (instance/docs/PLAN-authelia-fork.md). Served ONLY under the issuer path
+# (instances/<name>/docs/PLAN-authelia-fork.md). Served ONLY under the issuer path
 # https://id.{{SGNL_APPS_DOMAIN}}/realms/{{SGNL_REALM}} (config/deploy.id.yml), so the
 # issuer, the passkeys' RP ID and every app's settings stay as they are.
 # Deploying it IS the switch-over: follow the cutover runbook.
@@ -461,7 +461,7 @@ identity_providers:
         audience: ['https://id.{{SGNL_APPS_DOMAIN}}/realms/{{SGNL_REALM}}/api/admin']
         token_endpoint_auth_method: 'client_secret_basic'
         authorization_policy: 'one_factor'
-      # MCP gateway (instance/docs/PLAN-mcp.md). Claude Code logs in here
+      # MCP gateway (instances/<name>/docs/PLAN-mcp.md). Claude Code logs in here
       # (PKCE, loopback); its token is for the gateway (aud sgnl-mcp) only.
       - client_id: 'sgnl-mcp-claude-code'
         client_name: 'Claude Code (SGNL MCP)'

@@ -5,7 +5,7 @@
 #
 #   bin/sgnl-grafana-setup
 #
-# Why an org and a script (instance/docs/PLAN-monitoring.md, "Logs"): Grafana OSS
+# Why an org and a script (instances/<name>/docs/PLAN-monitoring.md, "Logs"): Grafana OSS
 # lets every member of an org query every datasource of that org through
 # the API, so logs are only admin-only in an org that only admins are in
 # (GF_AUTH_GENERIC_OAUTH_ORG_MAPPING in config/deploy.monitoring.yml).

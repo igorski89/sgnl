@@ -19,7 +19,9 @@ onboarding/
 __pycache__/
 
 # The instance (its own private repo, see docs/ARCHITECTURE.md "Your instance").
-/instance/
+/instances/*
+!/instances/dev/
+!/instances/example/
 
 # bin/sgnl-dev: generated secrets file for -d dev
 .kamal/secrets.dev

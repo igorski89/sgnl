@@ -3,7 +3,7 @@
 restic backups, as its own snapshot (host "bootstrap", tag "bootstrap"):
 
   sgnl-bootstrap/repo.bundle       the SGNL repo (git bundle --all)
-  sgnl-bootstrap/instance.bundle   the instance repo in instance/, once it
+  sgnl-bootstrap/instance.bundle   the instance's own repo (instances/<name>/), once it
                                    is its own repo (git bundle --all)
   sgnl-bootstrap/secrets.csv       every live secret (bin/sgnl-breakglass-export)
   sgnl-bootstrap/aws/terraform.tfstate, terraform.tfvars   (git-ignored)
@@ -27,7 +27,7 @@ import datetime, io, os, subprocess, sys, tarfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "lib"))
-import instance  # noqa: E402  (instance/sgnl.env)
+import instance  # noqa: E402  (instances/<name>/sgnl.env)
 I = instance.load()
 REPO = f"s3:https://{I['SGNL_R2_ENDPOINT']}/{I['SGNL_BACKUP_BUCKET']}"
 IMAGE = "restic/restic:0.19.1"
@@ -44,10 +44,10 @@ def kc(key):
 
 def main():
     now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
-    # The SGNL repo, and the instance repo inside it (instance/.git) if
-    # it is its own repo.
+    # The SGNL repo, and the chosen instance's own repo inside it
+    # (instances/<name>/.git).
     repos = {"repo": ROOT}
-    inst = os.path.join(ROOT, "instance")
+    inst = instance.instance_dir()
     if os.path.exists(os.path.join(inst, ".git")):
         repos["instance"] = inst
     files, commits, dirty = {}, [], False
@@ -66,7 +66,7 @@ def main():
         + "".join(f"commit {c}\n" for c in commits)
         + f"uncommitted changes when pushed: {'yes' if dirty else 'no'}\n"
         "files: repo.bundle (git clone repo.bundle sgnl), instance.bundle if present "
-        "(git clone instance.bundle sgnl/instance), secrets.csv (secrets export; "
+        f"(git clone instance.bundle sgnl/instances/{I['SGNL_ORG_SLUG']}), secrets.csv (secrets export; "
         "Username = item name), aws/terraform.tfstate, aws/terraform.tfvars\n"
         "next: docs/RECOVERY.md in the repo\n").encode()
 

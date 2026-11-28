@@ -32,6 +32,10 @@ bind-dynamic
 no-resolv
 server=$upstream
 address=/$domain/$GW
+# Answer every question under the dev domain here (an IPv6 one too, with
+# "no such record"): forwarded upstream it got no reply, and Go programs
+# (the login server's startup mail check) gave up after 5 s.
+local=/$domain/
 CONF
 # Ubuntu's dnsmasq would also want port 53 on all addresses; ours only $GW.
 sed -i 's/^#\?DNSMASQ_EXCEPT=.*/DNSMASQ_EXCEPT="lo"/' /etc/default/dnsmasq 2>/dev/null || true

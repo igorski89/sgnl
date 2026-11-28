@@ -5,7 +5,7 @@
 # cmd), so neither is in git or on the host's disk.
 #
 # alerts@ is on this same host: if the host or Stalwart is down, these
-# mails can't arrive (no external heartbeat yet, instance/docs/PLAN-monitoring.md).
+# mails can't arrive (no external heartbeat yet, instances/<name>/docs/PLAN-monitoring.md).
 global:
   smtp_smarthost: "<%= ENV.fetch("SGNL_SMTP_HOST") %>:587"
   smtp_from: "SGNL monitoring <monitor@<%= ENV.fetch("SGNL_DOMAIN") %>>"

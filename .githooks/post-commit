@@ -6,20 +6,22 @@
 # (bin/sgnl-unlock, once a day); if it's locked the
 # push fails and notifies, on purpose. Skip once with SGNL_NO_BOOTSTRAP_PUSH=1.
 # Enabled per clone with: git config core.hooksPath .githooks, and in the
-# instance repo (instance/) with: git config core.hooksPath ../.githooks
-# Commits in either repo push the bundle of both.
+# instance repos (instances/<name>/) with: git config core.hooksPath ../../.githooks
+# A commit in any of them pushes the bundle of each real instance.
 [[ -n ${SGNL_NO_BOOTSTRAP_PUSH:-} ]] && exit 0
 # The SGNL folder: where this hook lives, whichever repo committed.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-# The bundle is this clone's own instance (instance/).
-inst=$(sed -n 's/^SGNL_ORG_SLUG=//p' "$root/instance/sgnl.env" | tr -d '"')
+# Every real instance of this clone (instances/<name>/, its own git repo).
+mapfile -t insts < <(python3 "$root/lib/instance.py" --private)
 log="$root/.git/sgnl-bootstrap-push.log"
 (
+  for inst in "${insts[@]}"; do
   if out=$(cd "$root" && bin/sgnl-env --instance "$inst" bin/sgnl-bootstrap-push 2>&1); then
-    echo "$(date '+%F %T') OK $out" >> "$log"
+    echo "$(date '+%F %T') OK $inst: $out" >> "$log"
   else
-    echo "$(date '+%F %T') FAILED $out" >> "$log"
-    osascript -e 'display notification "Bootstrap bundle not pushed (Vaultwarden locked? bin/sgnl-unlock). Log: .git/sgnl-bootstrap-push.log" with title "SGNL"' >/dev/null 2>&1
+    echo "$(date '+%F %T') FAILED $inst: $out" >> "$log"
+    osascript -e "display notification \"Bootstrap bundle of $inst not pushed (vault locked? bin/sgnl-unlock --instance $inst). Log: .git/sgnl-bootstrap-push.log\" with title \"SGNL\"" >/dev/null 2>&1
   fi
+  done
 ) </dev/null >/dev/null 2>&1 &
 disown

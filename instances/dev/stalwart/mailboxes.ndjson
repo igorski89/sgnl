@@ -15,7 +15,7 @@
 {"@type":"upsert","object":"Account","matchOn":["name","domainId"],"value":{"bob":{"@type":"User","name":"bob","domainId":"#mail-domain","description":"Bob Example","memberGroupIds":{"#admin-group":true,"#alerts-group":true}}}}
 
 # Smoke-test accounts and their shared mailbox (bin/sgnl-dev seed; the
-# MCP smoke runner, instance/docs/PLAN-mcp-smoke.md).
+# MCP smoke runner, instances/<name>/docs/PLAN-mcp-smoke.md).
 {"@type":"upsert","object":"Account","matchOn":["name","domainId"],"value":{"sgnl-smoke":{"@type":"User","name":"sgnl-smoke","domainId":"#mail-domain","description":"SGNL Smoke"}}}
 {"@type":"upsert","object":"Account","matchOn":["name","domainId"],"value":{"sgnl-smoke2":{"@type":"User","name":"sgnl-smoke2","domainId":"#mail-domain","description":"SGNL Smoke Two"}}}
 {"@type":"upsert","object":"Account","matchOn":["name","domainId"],"value":{"smoke-group":{"@type":"Group","name":"smoke","domainId":"#mail-domain","description":"SGNL smoke test"}}}

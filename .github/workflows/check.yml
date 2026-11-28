@@ -27,7 +27,7 @@ jobs:
           grep -q 'which instance' <<<"$out"
           out=$(bin/stalwart-apply --render 2>&1) && { echo "::error::bin/stalwart-apply ran without an instance"; exit 1; }
           grep -q 'which instance' <<<"$out"
-          out=$(SGNL_INSTANCE_DIR=instance.example bin/sgnl-secret --check 2>&1) && { echo "::error::an environment variable chose the instance"; exit 1; }
+          out=$(SGNL_INSTANCE_DIR=instances/example bin/sgnl-secret --check 2>&1) && { echo "::error::an environment variable chose the instance"; exit 1; }
           grep -q 'not by an environment variable' <<<"$out"
           bin/sgnl-secret --instance example --check
       - uses: ruby/setup-ruby@v1

@@ -1,5 +1,5 @@
 <% require "dotenv"; Dotenv.load(File.join(ENV.fetch("SGNL_INSTANCE_DIR") { abort "sgnl: which instance? Run Kamal through bin/sgnl-env --instance <name> (or bin/sgnl-deploy, bin/sgnl-dev kamal)" }, "sgnl.env")) %>
-# Monitoring for the whole host (SGNL and cotenant): instance/docs/PLAN-monitoring.md.
+# Monitoring for the whole host (SGNL and cotenant): instances/<name>/docs/PLAN-monitoring.md.
 #
 #   kamal deploy -c config/deploy.monitoring.yml                 # Grafana
 #   kamal accessory boot all -c config/deploy.monitoring.yml     # first time

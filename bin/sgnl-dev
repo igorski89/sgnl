@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Throw-away SGNL environments in a Lima VM on the operator's Mac
-# (instance/docs/PLAN-dev-env.md). The dev instance is instance.dev/
+# (instances/<name>/docs/PLAN-dev-env.md). The dev instance is instances/dev/
 # (private .test names, own CA, generated secrets, Mailpit for mail);
 # nothing here can reach prod's vault, DNS, mail or backups.
 #
@@ -43,7 +43,7 @@ CAROOT=$STATE/ca
 unset BW_SESSION
 export BITWARDENCLI_APPDATA_DIR=$ENVDIR/bw SGNL_BW_SESSION_FILE=$ENVDIR/bw-session
 set -- --instance dev "$@"; source lib/instance.sh   # always the dev instance (lib/instance.py)
-[[ ${SGNL_ENV:-} == dev ]] || { echo "sgnl-dev: instance.dev is not SGNL_ENV=dev" >&2; exit 1; }
+[[ ${SGNL_ENV:-} == dev ]] || { echo "sgnl-dev: instances/dev is not SGNL_ENV=dev" >&2; exit 1; }
 # Only ever the VM: the dev instance's host must be this VM's SSH alias, which
 # points at Lima's forward on the Mac itself (never a real server).
 [[ $SGNL_HOST == "$NAME" ]] || { echo "sgnl-dev: SGNL_HOST=$SGNL_HOST is not the VM ($NAME)" >&2; exit 1; }
@@ -353,7 +353,7 @@ case ${1:-} in
     : "${PLAYWRIGHT_CORE:=$(ls "$HOME"/Work/authelia/sgnl/e2e/browser/node_modules/playwright-core/index.mjs 2>/dev/null || echo playwright-core)}"
     export PLAYWRIGHT_CORE
     # username|display name|groups (sgnl_users always). Their mailboxes are in
-    # instance.dev/stalwart/mailboxes.ndjson.
+    # instances/dev/stalwart/mailboxes.ndjson.
     for p in "alice|Alice Admin|admins developers forgejo_users mcp_users" "bob|Bob Example|mcp_users" \
              "sgnl-smoke|SGNL Smoke|mcp_users" "sgnl-smoke2|SGNL Smoke Two|mcp_users" \
              "eve|Eve Outsider|-"; do

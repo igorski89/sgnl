@@ -38,9 +38,9 @@ args=(); for p in "${pats[@]}"; do args+=(-e "$p"); done
 flag=-n; [[ ${1:-} == --count ]] && flag=-c
 if [[ -n ${1:-} && $1 != --count ]]; then
   # A plain directory (an export): every file, binary ones included.
-  hits=$(cd "$1" && git grep --no-index -n -P -i -a "${args[@]}" -- . ':!instance' ':!.git')
+  hits=$(cd "$1" && git grep --no-index -n -P -i -a "${args[@]}" -- . ":!$SGNL_INSTANCE_DIR" ':!.git')
 else
-  hits=$(git grep $flag -P -i "${args[@]}" -- . ':!instance')
+  hits=$(git grep $flag -P -i "${args[@]}" -- . ":!$SGNL_INSTANCE_DIR")
 fi
 if [[ -n $hits ]]; then
   [[ $flag == -c ]] && hits=$(sort -t: -k2 -rn <<<"$hits")

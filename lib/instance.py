@@ -2,7 +2,7 @@
 files, and the choice of instance, which is MANDATORY: no tool ever falls back to one.
 
 Choosing: --instance <name> as the first argument of any tool (removed before the tool reads its arguments).
-<name> is the instance's SGNL_ORG_SLUG; the instances are the instance/ and instance.*/ dirs of the repo.
+<name> is the instance's folder under instances/ (instances/<name>/sgnl.env), which must equal its SGNL_ORG_SLUG.
 An environment variable never chooses one: a tool started by another SGNL tool (bin/sgnl-env, bin/sgnl-dev,
 Kamal and its hooks) inherits the choice as SGNL_INSTANCE_DIR together with SGNL_INSTANCE_CHOSEN, which only these
 libraries set; SGNL_INSTANCE_DIR alone, or SGNL_INSTANCE, is refused.
@@ -33,14 +33,21 @@ def _read(env_path):
 
 
 def instances():
-    """{name: dir relative to the repo} for every instance dir with a sgnl.env."""
-    out = {}
-    for d in sorted(os.listdir(ROOT)):
-        if (d == "instance" or d.startswith("instance.")) and os.path.isfile(os.path.join(ROOT, d, "sgnl.env")):
-            name = _read(os.path.join(ROOT, d, "sgnl.env")).get("SGNL_ORG_SLUG")
-            if name:
-                out[name] = d
+    """{name: dir relative to the repo} for every instances/<name>/ with a sgnl.env."""
+    out, base = {}, os.path.join(ROOT, "instances")
+    for d in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        env = os.path.join(base, d, "sgnl.env")
+        if os.path.isfile(env):
+            slug = _read(env).get("SGNL_ORG_SLUG")
+            if slug != d:
+                _fail(f"instances/{d}/sgnl.env: SGNL_ORG_SLUG is {slug!r}, must be the folder name {d!r}")
+            out[d] = f"instances/{d}"
     return out
+
+
+def private():
+    """Names of the instances that are their own git repo (instances/<name>/.git): the real ones."""
+    return [n for n, d in instances().items() if os.path.exists(os.path.join(ROOT, d, ".git"))]
 
 
 def _abs(d):
@@ -133,7 +140,10 @@ def get(key):
     return v
 
 
-if __name__ == "__main__" and sys.argv[1:2] == ["--resolve"]:
+if __name__ == "__main__" and sys.argv[1:2] == ["--private"]:
+    # For the git hooks: one private instance name per line (no choice needed).
+    print("\n".join(private()))
+elif __name__ == "__main__" and sys.argv[1:2] == ["--resolve"]:
     # For lib/instance.sh: the choice as shell exports. Usage: instance.py --resolve [name]
     import shlex
     for k, v in _choose(sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else None):

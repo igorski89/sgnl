@@ -4,7 +4,7 @@
 # bin/sgnl-grafana-setup creates it and applies ../../logs-org/.
 #
 # uid "victoriametrics" is the contract with cotenant's dashboards
-# (instance/docs/PLAN-monitoring.md, "Conventions"); uids are per org. Not
+# (instances/<name>/docs/PLAN-monitoring.md, "Conventions"); uids are per org. Not
 # editable in the UI: change them here.
 apiVersion: 1
 

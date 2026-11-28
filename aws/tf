@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 source ./.docker-aws-env
 
-# Instance values (instance/sgnl.env) as Terraform input variables.
+# Instance values (instances/<name>/sgnl.env) as Terraform input variables.
 # A terraform.tfvars, if present, overrides these.
 source ../lib/instance.sh
 export TF_VAR_name_prefix=$SGNL_PREFIX

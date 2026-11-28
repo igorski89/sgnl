@@ -3,7 +3,7 @@
 > **Every `bin/` command needs the instance:** `--instance <name>` as the
 > first argument (e.g. `bin/sgnl-id --instance <name> show anna`). No tool
 > falls back to one, and an environment variable doesn't choose one; the
-> names are the `SGNL_ORG_SLUG` of `instance/` and `instance.*/`. Kamal runs
+> names are the `SGNL_ORG_SLUG` of `instances/<name>/` and `instances/*/`. Kamal runs
 > through `bin/sgnl-env --instance <name> kamal ...` or `bin/sgnl-deploy`.
 > Dev environments: `bin/sgnl-dev ...` (always `dev`).
 
@@ -93,7 +93,7 @@ server's own CLI inside its container, over root SSH (break-glass below).
 bin/sgnl-add-user anna "Anna Example" anna@personal.example
 ```
 
-It adds the mailbox `anna@example.com` to `instance/stalwart/mailboxes.ndjson`
+It adds the mailbox `anna@example.com` to `instances/<name>/stalwart/mailboxes.ndjson`
 and applies the plan (mail to her arrives from day one), then runs
 `bin/sgnl-id invite`: login server user `anna` with her **personal** address
 as email, group `sgnl_invited` only, and a set-up email (valid 72 h) to
@@ -296,7 +296,7 @@ Personal passwords stay in each person's own vault. Company passwords
 live in the organisation, sorted into **collections**, and collections
 are shared with **groups**. Which groups exist, who is in them and which
 collections they see is config, not clicks:
-`instance/vaultwarden/org.yaml`, applied by `bin/sgnl-vault-sync`.
+`instances/<name>/vaultwarden/org.yaml`, applied by `bin/sgnl-vault-sync`.
 
 - Members and groups follow the login server (e.g. Vaultwarden
   `everyone` = login server `sgnl_users`). `bin/sgnl-id` runs the sync after
@@ -321,8 +321,8 @@ collections they see is config, not clicks:
 
 Dashy, configured only through git (UI editing is off): SGNL's tiles in
 `dashy/conf.yml`, the instance's own tiles in
-`instance/dashy/extra-apps.yml` (added to "Apps", e.g. Stripe) and
-`instance/dashy/extra-sections.yml` (own sections), logging in through
+`instances/<name>/dashy/extra-apps.yml` (added to "Apps", e.g. Stripe) and
+`instances/<name>/dashy/extra-sections.yml` (own sections), logging in through
 the login server (client `dashy`). Each tile/section has
 `displayData.showForGroups: [<group>]`; a new app = a new item, then
 `bin/sgnl-deploy dashy`.

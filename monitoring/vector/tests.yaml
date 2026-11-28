@@ -1,5 +1,5 @@
 # Unit tests for monitoring/vector/vector.yaml.erb (labels and redaction):
-# the generic ones. The instance adds its own (instance/monitoring/
+# the generic ones. The instance adds its own (instances/<name>/monitoring/
 # vector-tests.yaml, e.g. its apps' redaction). Run: bin/sgnl-vector-test
 # Sample lines are the formats the component sessions reported
 # (2026-10-24), with made-up values.

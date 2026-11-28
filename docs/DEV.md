@@ -7,7 +7,7 @@ app (`config/deploy.<app>.dev.yml`). Tool: `bin/sgnl-dev`.
 
 ## What makes it safe
 
-- **Own instance:** `instance.dev/` (`SGNL_ENV=dev`), private names under
+- **Own instance:** `instances/dev/` (`SGNL_ENV=dev`), private names under
   `.test` (`*.sgnl.example.test`), its own realm and keys.
 - **Own secrets:** generated into `~/.sgnl-dev/<name>/secrets.csv`
   (`bin/sgnl-dev-secrets`, mode 600). Dev tools get no vault session, so

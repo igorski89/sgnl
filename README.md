@@ -81,13 +81,13 @@ goes, encrypted, to off-site storage.
 ## Make it yours
 
 Everything that belongs to one company (its domain, server, people,
-start page) lives in a folder called `instance/`, kept in its own
+start page) lives in a folder called `instances/<name>/`, kept in its own
 private repository. This repository holds everything else and names no
-real company. `instance.example/` is a complete example to start from.
+real company. `instances/example/` is a complete example to start from.
 
 ```bash
 git clone https://github.com/igorski89/sgnl && cd sgnl
-cp -R instance.example instance    # then edit instance/sgnl.env
+cp -R instances/example instance    # then edit instances/<name>/sgnl.env
 ```
 
 Then read, in this order:

@@ -7,7 +7,7 @@ listmonk user (matched by email), enabled while their login is. Idempotent.
 
 Why: listmonk doesn't create users at sign-in, and the MCP gateway's
 newsletter tools act as the person's own listmonk user (FORK.md "API bearer
-access tokens", instance/docs/PLAN-mcp-newsletter.md). bin/sgnl-id runs this
+access tokens", instances/<name>/docs/PLAN-mcp-newsletter.md). bin/sgnl-id runs this
 after the changes that run bin/sgnl-vault-sync (group changes, finish-invite,
 disable, enable).
 

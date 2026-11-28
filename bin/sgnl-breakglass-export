@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export the live SGNL secrets (bin/sgnl-secret) as a CSV for Apple Passwords
 (File -> Import Passwords...), the break-glass copy kept outside SGNL
-(instance/docs/PLAN-recovery.md, step C).
+(instances/<name>/docs/PLAN-recovery.md, step C).
 
   bin/sgnl-breakglass-export <out.csv>
   bin/sgnl-breakglass-export -          # to stdout (bin/sgnl-bootstrap-push)
@@ -18,7 +18,7 @@ adding or rotating a secret.
 import csv, json, os, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
-import instance  # noqa: E402  (instance/sgnl.env)
+import instance  # noqa: E402  (instances/<name>/sgnl.env)
 I = instance.load()
 PREFIX = I["SGNL_PREFIX"] + "-"
 S = I["SGNL_APPS_DOMAIN"]
@@ -49,7 +49,7 @@ KNOWN = {
     "listmonk-postgres-password":      ("SGNL listmonk Postgres", f"https://listmonk.{S}", "listmonk database password."),
     "listmonk-admin-password":         ("SGNL listmonk local admin", f"https://listmonk.{S}", "Break-glass super admin; everyday login is the login server (SSO)."),
     "listmonk-api-token":              ("SGNL listmonk API token", f"https://listmonk.{S}", "API user listmonk_api (listmonk -> Users). Used by the agent for listmonk's API."),
-    "keycloak-sgnl-mcp-client-secret": ("SGNL login client: MCP gateway", f"https://id.{S}", "Token-exchange client sgnl-mcp (instance/mcp/run-local.sh)."),
+    "keycloak-sgnl-mcp-client-secret": ("SGNL login client: MCP gateway", f"https://id.{S}", "Token-exchange client sgnl-mcp (instances/<name>/mcp/run-local.sh)."),
     "keycloak-listmonk-client-secret": ("SGNL login client: listmonk", f"https://listmonk.{S}", "OIDC client secret (login server; the name is from the Keycloak days)."),
     "vaultwarden-org-client-id":       ("SGNL Vaultwarden organisation API client ID", f"https://vault.{S}", "Organisation API key (Admin Console -> Settings -> Organisation info). Members and groups sync from Keycloak."),
     "vaultwarden-org-client-secret":   ("SGNL Vaultwarden organisation API secret", f"https://vault.{S}", "Organisation API key; can be rotated in the Admin Console."),

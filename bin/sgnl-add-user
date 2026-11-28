@@ -5,7 +5,7 @@
 #   bin/sgnl-add-user anna "Anna Example" anna@personal.example
 #
 # What it does (docs/USERS.md has the whole flow, incl. the person's side):
-#   1. Adds the <user> mailbox to instance/stalwart/mailboxes.ndjson and applies the plan
+#   1. Adds the <user> mailbox to instances/<name>/stalwart/mailboxes.ndjson and applies the plan
 #      (the mailbox exists before their first login, so mail to them
 #      arrives from day one).
 #   2. bin/sgnl-id invite: login server user <user>, email = the personal

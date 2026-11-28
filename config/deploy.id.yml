@@ -1,11 +1,11 @@
 <% require "dotenv"; Dotenv.load(File.join(ENV.fetch("SGNL_INSTANCE_DIR") { abort "sgnl: which instance? Run Kamal through bin/sgnl-env --instance <name> (or bin/sgnl-deploy, bin/sgnl-dev kamal)" }, "sgnl.env")) %>
 # PRODUCTION login server: Authelia (our fork) on id.<apps>, replacing
-# Keycloak (instance/docs/PLAN-authelia-fork.md).
+# Keycloak (instances/<name>/docs/PLAN-authelia-fork.md).
 #
 # Path-only: kamal-proxy sends id.<apps>/realms/<realm>/* here; the host's
 # root (/) and its TLS certificate belong to a placeholder,
 # bin/sgnl-root-placeholder sgnl-id-root id (Keycloak's until M6,
-# 2026-11-24; instance/docs/RUNBOOK-authelia-cutover.md).
+# 2026-11-24; instances/<name>/docs/RUNBOOK-authelia-cutover.md).
 #
 # One container, SQLite in the volume sgnl_id_data (backed up, paused copy).
 # id/configuration.yml is uploaded to /opt/sgnl/id by

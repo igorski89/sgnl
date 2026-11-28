@@ -3,7 +3,7 @@
 > **Every `bin/` command needs the instance:** `--instance <name>` as the
 > first argument (e.g. `bin/sgnl-id --instance <name> show anna`). No tool
 > falls back to one, and an environment variable doesn't choose one; the
-> names are the `SGNL_ORG_SLUG` of `instance/` and `instance.*/`. Kamal runs
+> names are the `SGNL_ORG_SLUG` of `instances/<name>/` and `instances/*/`. Kamal runs
 > through `bin/sgnl-env --instance <name> kamal ...` or `bin/sgnl-deploy`.
 > Dev environments: `bin/sgnl-dev ...` (always `dev`).
 
@@ -60,13 +60,13 @@ cd ~/sgnl-recovery/sgnl
 git checkout main     # the bundle checks out whatever branch was current
 # The instance (this company's values, its own repo inside this one):
 git clone ../sgnl-bootstrap/instance.bundle instance
-git -C instance checkout main
+git -C instances/<name> checkout main
 export SGNL_SECRETS="csv:$HOME/sgnl-recovery/sgnl-bootstrap/secrets.csv"
 bin/sgnl-secret --list | wc -l          # same as the next line
 python3 -c 'import csv,sys; print(sum(1 for _ in csv.DictReader(open(sys.argv[1]))))' ../sgnl-bootstrap/secrets.csv
 cp ../sgnl-bootstrap/aws/terraform.tf* aws/
 git config core.hooksPath .githooks
-git -C instance config core.hooksPath ../.githooks
+git -C instances/<name> config core.hooksPath ../.githooks
 # Commits must not carry a private email (the push guard refuses them):
 git config user.email <your GitHub no-reply address>
 # Pushing this repo checks against the real vault (.githooks/pre-push):
@@ -78,12 +78,12 @@ Keep `SGNL_SECRETS` exported in every shell until phase 6.
 Tools: Ruby + `gem install kamal:2.12.0 dotenv`, `stalwart-cli` ≥ 2.0 (Stalwart 1.x; `docs/DEPLOY.md` §0). Terraform runs in Docker (`aws/tf`).
 
 **Check:** `bin/sgnl-secret --list` shows as many names as `secrets.csv` has rows; `git log -1` and
-`git -C instance log -1` match the manifest's two commits;
-`instance/sgnl.env` exists.
+`git -C instances/<name> log -1` match the manifest's two commits;
+`instances/<name>/sgnl.env` exists.
 
 ## 3. Server and DNS
 
-1. Set `SGNL_HOST` in `instance/sgnl.env` to the new IP, commit (in `instance/`).
+1. Set `SGNL_HOST` in `instances/<name>/sgnl.env` to the new IP, commit (in `instances/<name>/`).
 2. Host hardening: `docs/SECURITY.md` §2, `host/harden.sh` (dry run,
    then `--apply`).
 3. DNS: point every A record in `docs/DNS.md` ("Subdomains") at the new

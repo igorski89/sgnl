@@ -6,13 +6,14 @@
 # removed within the push stays in public history), and the commit
 # messages with author and committer (a clone without the no-reply email
 # would publish a private one). Runs only for the SGNL repo itself; the
-# private instance repo (instance/) is skipped. A locked vault refuses
+# private instance repos (instances/<name>/, their own git repos) are skipped. A locked vault refuses
 # the push (bin/sgnl-unlock). Emergency override, knowingly:
 # SGNL_PUSH_UNCHECKED=1 git push
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-# The secret check is about this clone's own instance (instance/), by name of its dir.
-inst=$(sed -n 's/^SGNL_ORG_SLUG=//p' "$root/instance/sgnl.env" | tr -d '"')
+# Checked against every real instance of this clone (instances/<name>/ that
+# is its own git repo): its names and its secret values.
+mapfile -t insts < <(python3 "$root/lib/instance.py" --private)
 [[ $(git rev-parse --show-toplevel) == "$root" ]] || exit 0
 [[ -n ${SGNL_PUSH_UNCHECKED:-} ]] && { echo "pre-push: checks SKIPPED (SGNL_PUSH_UNCHECKED)" >&2; exit 0; }
 # The real vault only: no csv/dummy store, no SGNL_SECRET_* stand-ins.
@@ -30,12 +31,13 @@ while read -r _ sha _ rsha; do
   git log -p --format= "${range[@]}" | grep '^+' > "$t/history/added-lines" || true
   git log --format='%an <%ae>%n%cn <%ce>%n%B' "${range[@]}" > "$t/history/commits"
   echo "pre-push: checking ${sha:0:7} ($(git rev-list --count "${range[@]}") commits)" >&2
-  for d in tree history; do
+  for inst in "${insts[@]}"; do for d in tree history; do
     "$root/bin/sgnl-split-check" --instance "$inst" "$t/$d" >/dev/null ||
-      { "$root/bin/sgnl-split-check" --instance "$inst" "$t/$d" >&2 || true; fail "instance-specific content in the pushed $d (above)"; }
-  done
+      { "$root/bin/sgnl-split-check" --instance "$inst" "$t/$d" >&2 || true; fail "instance-specific content ($inst) in the pushed $d (above)"; }
+  done; done
   docker run --rm -v "$t/tree:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --config /scan/.gitleaks.toml \
     --no-banner --redact >&2 || fail "gitleaks found something (above)"
+  for inst in "${insts[@]}"; do
   "$root/bin/sgnl-secret" --instance "$inst" --json | python3 -c '
 import json, subprocess, sys
 vals = set()
@@ -48,7 +50,8 @@ if not vals:
 r = subprocess.run(["grep", "-rlaF", "-f", "/dev/stdin", sys.argv[1]], input="\n".join(vals), text=True, capture_output=True)
 if r.stdout.strip():
     sys.exit("a real secret value is in: " + r.stdout.strip().replace(sys.argv[1] + "/", "the pushed "))' "$t" ||
-    fail "secret check failed (see above; if the vault is locked: bin/sgnl-unlock)"
+    fail "secret check failed for $inst (see above; if the vault is locked: bin/sgnl-unlock --instance $inst)"
+  done
   rm -rf "${t:?}"; trap - EXIT
 done
 echo "pre-push: ok" >&2

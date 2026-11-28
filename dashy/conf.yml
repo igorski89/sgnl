@@ -5,7 +5,7 @@
 # uses the groups claim (client scope "groups", in the id_token). Editing
 # in the UI is disabled: this file in git is the source of truth
 # (rendered and uploaded by .kamal/hooks/pre-app-boot, mounted ro).
-# Placeholders (SGNL_*) come from instance/sgnl.env. An instance adds its own
+# Placeholders (SGNL_*) come from instances/<name>/sgnl.env. An instance adds its own
 # sections in $SGNL_INSTANCE_DIR/dashy/extra-sections.yml (appended).
 pageInfo:
   title: Secrétariat Général
@@ -85,7 +85,7 @@ sections:
         statusCheckUrl: https://monitor.{{SGNL_APPS_DOMAIN}}/api/health
         displayData:
           showForGroups: [sgnl_users]
-      # @instance-apps: the instance's own app tiles go here (instance/dashy/extra-apps.yml)
+      # @instance-apps: the instance's own app tiles go here (instances/<name>/dashy/extra-apps.yml)
 
   - name: Account & security
     icon: fas fa-user-shield

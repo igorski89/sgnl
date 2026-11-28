@@ -12,7 +12,7 @@
 #
 # Accounts are linked by "<issuer>/<sub>" (table sso_users). Changing
 # SSO_AUTHORITY needs the same change in that table, or logins are refused
-# ("Existing SSO user with same email"); see instance/docs/PLAN-keycloak.md.
+# ("Existing SSO user with same email"); see instances/<name>/docs/PLAN-keycloak.md.
 #
 # No ADMIN_TOKEN: without it Vaultwarden disables the /admin panel
 # entirely, the right default for a public vault. To use it temporarily,

@@ -3,7 +3,7 @@
 > **Every `bin/` command needs the instance:** `--instance <name>` as the
 > first argument (e.g. `bin/sgnl-id --instance <name> show anna`). No tool
 > falls back to one, and an environment variable doesn't choose one; the
-> names are the `SGNL_ORG_SLUG` of `instance/` and `instance.*/`. Kamal runs
+> names are the `SGNL_ORG_SLUG` of `instances/<name>/` and `instances/*/`. Kamal runs
 > through `bin/sgnl-env --instance <name> kamal ...` or `bin/sgnl-deploy`.
 > Dev environments: `bin/sgnl-dev ...` (always `dev`).
 

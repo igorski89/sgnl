@@ -79,7 +79,7 @@ env:
 
 accessories:
   # RETIRED (listmonk moved to SQLite): kept, stopped, as the way back
-  # until it's deleted (instance/docs/TODO.md). Not booted by any script.
+  # until it's deleted (instances/<name>/docs/TODO.md). Not booted by any script.
   postgres:
     # Postgres 18's image keeps its data under /var/lib/postgresql/18/docker,
     # so the volume is mounted at /var/lib/postgresql.

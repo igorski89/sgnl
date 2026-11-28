@@ -3,7 +3,7 @@
 > **Every `bin/` command needs the instance:** `--instance <name>` as the
 > first argument (e.g. `bin/sgnl-id --instance <name> show anna`). No tool
 > falls back to one, and an environment variable doesn't choose one; the
-> names are the `SGNL_ORG_SLUG` of `instance/` and `instance.*/`. Kamal runs
+> names are the `SGNL_ORG_SLUG` of `instances/<name>/` and `instances/*/`. Kamal runs
 > through `bin/sgnl-env --instance <name> kamal ...` or `bin/sgnl-deploy`.
 > Dev environments: `bin/sgnl-dev ...` (always `dev`).
 
@@ -254,13 +254,13 @@ Creating the organisation can't be scripted (Bitwarden makes its key in
 the owner's browser), everything after that is config:
 
 1. Web vault → "New organisation", named exactly `SGNL_ORG_NAME` from
-   `instance/sgnl.env`.
+   `instances/<name>/sgnl.env`.
 2. Admin Console → Settings → Organisation info → "View API key", then:
    ```bash
    bin/sgnl-secret --set vaultwarden-org-client-id       # hidden prompt: paste, Enter
    bin/sgnl-secret --set vaultwarden-org-client-secret
    ```
-3. Apply `instance/vaultwarden/org.yaml` (from `instance.example/`: groups
+3. Apply `instances/<name>/vaultwarden/org.yaml` (from `instances/example/`: groups
    `everyone` = login server `sgnl_users` and `admins` = `admins`; collections
    `<company name>` for everyone to view, `SGNL` for admins):
    ```bash
@@ -381,7 +381,7 @@ files; an admin sees "Admin settings"; a `.docx` opens in Collabora.
 
 ## 6b. Monitoring (Grafana + VictoriaMetrics)
 
-Whole host, both tenants. Design and conventions: `instance/docs/PLAN-monitoring.md`.
+Whole host, both tenants. Design and conventions: `instances/<name>/docs/PLAN-monitoring.md`.
 
 ```bash
 # DNS: A monitor.sgnl -> VPS (docs/DNS.md); client grafana in id/configuration.yml
@@ -391,7 +391,7 @@ kamal deploy -c config/deploy.monitoring.yml             # Grafana (provisioning
 bin/sgnl-grafana-setup                                   # org "Logs" (admins): datasources + dashboard
 ```
 
-Logs (phase 2, `instance/docs/PLAN-monitoring.md` section 11): accessories
+Logs (phase 2, `instances/<name>/docs/PLAN-monitoring.md` section 11): accessories
 `victorialogs`, `vector`, `vmalert-logs`. Before changing
 `monitoring/vector/vector.yaml`, run its tests:
 `bin/sgnl-vector-test` (renders `vector.yaml.erb`, runs the generic tests and the instance's own).

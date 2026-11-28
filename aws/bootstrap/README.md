@@ -103,7 +103,7 @@ aws iam create-policy-version \
 ```
 
 The Resource ARNs use `{{SGNL_PREFIX}}`, the same prefix `./tf` passes
-to Terraform as `name_prefix` (both from `instance/sgnl.env`).
+to Terraform as `name_prefix` (both from `instances/<name>/sgnl.env`).
 
 ## What this policy does and doesn't allow
 
