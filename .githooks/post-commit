@@ -12,10 +12,10 @@
 # The SGNL folder: where this hook lives, whichever repo committed.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # Every real instance of this clone (instances/<name>/, its own git repo).
-mapfile -t insts < <(python3 "$root/lib/instance.py" --private)
+insts=(); while IFS= read -r n; do [[ -n $n ]] && insts+=("$n"); done < <(python3 "$root/lib/instance.py" --private)   # bash 3.2 (macOS): no mapfile
 log="$root/.git/sgnl-bootstrap-push.log"
 (
-  for inst in "${insts[@]}"; do
+  for inst in ${insts[@]+"${insts[@]}"}; do
   if out=$(cd "$root" && bin/sgnl-env --instance "$inst" bin/sgnl-bootstrap-push 2>&1); then
     echo "$(date '+%F %T') OK $inst: $out" >> "$log"
   else

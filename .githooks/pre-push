@@ -13,7 +13,7 @@ set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # Checked against every real instance of this clone (instances/<name>/ that
 # is its own git repo): its names and its secret values.
-mapfile -t insts < <(python3 "$root/lib/instance.py" --private)
+insts=(); while IFS= read -r n; do [[ -n $n ]] && insts+=("$n"); done < <(python3 "$root/lib/instance.py" --private)   # bash 3.2 (macOS): no mapfile
 [[ $(git rev-parse --show-toplevel) == "$root" ]] || exit 0
 [[ -n ${SGNL_PUSH_UNCHECKED:-} ]] && { echo "pre-push: checks SKIPPED (SGNL_PUSH_UNCHECKED)" >&2; exit 0; }
 # The real vault only: no csv/dummy store, no SGNL_SECRET_* stand-ins.
@@ -31,13 +31,13 @@ while read -r _ sha _ rsha; do
   git log -p --format= "${range[@]}" | grep '^+' > "$t/history/added-lines" || true
   git log --format='%an <%ae>%n%cn <%ce>%n%B' "${range[@]}" > "$t/history/commits"
   echo "pre-push: checking ${sha:0:7} ($(git rev-list --count "${range[@]}") commits)" >&2
-  for inst in "${insts[@]}"; do for d in tree history; do
+  for inst in ${insts[@]+"${insts[@]}"}; do for d in tree history; do
     "$root/bin/sgnl-split-check" --instance "$inst" "$t/$d" >/dev/null ||
       { "$root/bin/sgnl-split-check" --instance "$inst" "$t/$d" >&2 || true; fail "instance-specific content ($inst) in the pushed $d (above)"; }
   done; done
   docker run --rm -v "$t/tree:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --config /scan/.gitleaks.toml \
     --no-banner --redact >&2 || fail "gitleaks found something (above)"
-  for inst in "${insts[@]}"; do
+  for inst in ${insts[@]+"${insts[@]}"}; do
   "$root/bin/sgnl-secret" --instance "$inst" --json | python3 -c '
 import json, subprocess, sys
 vals = set()
