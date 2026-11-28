@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""The chosen instance's unlocked SGNL_INSTANCE_KEY (an age key), for sops only:
+bin/sgnl-secret sets SOPS_AGE_KEY_CMD to this. Prints the key to stdout and
+refuses anything but sops started by bin/sgnl-secret, so it isn't shown by accident.
+
+  dev instance:  ~/.sgnl-dev/<SGNL_DEV_NAME>/instance-key.txt (a throwaway dev key)
+  real instance: ~/.cache/sgnl/<name>.instance-key, written by
+                 bin/sgnl-unlock --instance <name> and valid 12 h (planned:
+                 instances/<name>/docs/PLAN-secrets-sops.md)
+"""
+import os, sys, time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+import instance  # noqa: E402  (the choice is inherited from bin/sgnl-secret)
+
+# Only for sops started by bin/sgnl-secret (which sets the marker); never to a
+# terminal, a pipe or a file by hand.
+if os.environ.get("SGNL_INSTANCE_KEY_FOR") != "sops" or sys.stdout.isatty():
+    sys.exit("sgnl-instance-key: only for sops through bin/sgnl-secret (SOPS_AGE_KEY_CMD)")
+I = instance.load()
+if I.get("SGNL_ENV") == "dev":
+    path = os.path.expanduser(f"~/.sgnl-dev/{os.environ.get('SGNL_DEV_NAME', 'sgnl-dev')}/instance-key.txt")
+else:
+    path = os.path.expanduser(f"~/.cache/sgnl/{I['SGNL_ORG_SLUG']}.instance-key")
+    if os.path.isfile(path) and time.time() - os.path.getmtime(path) > 12 * 3600:
+        os.remove(path)
+if not os.path.isfile(path):
+    sys.exit(f"sgnl-instance-key: {I['SGNL_ORG_SLUG']} is locked: bin/sgnl-unlock --instance {I['SGNL_ORG_SLUG']}")
+sys.stdout.write(open(path).read())
