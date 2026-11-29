@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Unlocks Vaultwarden once for every SGNL tool, terminal and agent session
+# Unlocks the instance for every SGNL tool, terminal and agent session, 12 h:
+#  - its instance key (bin/sgnl-keys), if this Mac holds a locked copy
+#    (~/.config/sgnl/<name>.instance-key.age): asks for that copy's
+#    passphrase, writes the key to ~/.cache/sgnl/<name>.instance-key (600);
+#  - Vaultwarden, while the instance's secrets are still read from it:
 # (lib/bwsession.py): asks for the master password, writes the session
 # key to ~/.cache/sgnl/bw-session (600), good for 12 h (lib/bwsession.py). Lock again with bin/sgnl-lock,
 # e.g. at the end of the day.
@@ -17,6 +21,23 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source lib/instance.sh   # mandatory --instance <name> (or SGNL_INSTANCE)
 if [[ ${SGNL_ENV:-} == dev ]]; then exec bin/sgnl-dev unlock; fi
+LOCKED=$HOME/.config/sgnl/$SGNL_ORG_SLUG.instance-key.age
+if [[ -f $LOCKED ]]; then
+  KEY=$HOME/.cache/sgnl/$SGNL_ORG_SLUG.instance-key
+  PUB=$SGNL_INSTANCE_DIR/instance-key.pub
+  [[ $PUB == /* ]] || PUB=$PWD/$PUB
+  [[ -s $PUB ]] || { echo "sgnl-unlock: no $PUB (bin/sgnl-keys)" >&2; exit 1; }
+  [[ -t 0 ]] || { echo "sgnl-unlock: run it in a terminal, not via '!'." >&2; exit 1; }
+  umask 077
+  mkdir -p "$(dirname "$KEY")"
+  echo "Instance key of $SGNL_ORG_SLUG: your passphrase."
+  age -d -o "$KEY.tmp" "$LOCKED" || { rm -f "$KEY.tmp"; echo "sgnl-unlock: not unlocked." >&2; exit 1; }
+  if [[ ! -s $KEY.tmp || $(age-keygen -y "$KEY.tmp" 2>/dev/null) != "$(cat "$PUB")" ]]; then
+    rm -f "$KEY.tmp"; echo "sgnl-unlock: $LOCKED is not $SGNL_ORG_SLUG's instance key ($PUB)." >&2; exit 1
+  fi
+  mv "$KEY.tmp" "$KEY"
+  echo "Instance key unlocked, until bin/sgnl-lock (or 12 h)."
+fi
 F=${SGNL_BW_SESSION_FILE:-$HOME/.cache/sgnl/bw-session}
 status=$(bw status | python3 -c 'import json, sys; print(json.load(sys.stdin)["status"])')
 if [[ $status == unauthenticated ]]; then

@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# The instance key (SGNL_INSTANCE_KEY): one age key per real instance, which
+# opens its encrypted secrets file (bin/sgnl-secret store sops:<file>). Every
+# holder keeps the same key, locked with their own passphrase, on their own
+# Mac; a paper copy is the recovery key. Run in a real terminal (not via '!'):
+# the passphrase and the key are read from and shown on the terminal only.
+#
+#   bin/sgnl-keys --instance <name> new     make the key, locked with your passphrase
+#   bin/sgnl-keys --instance <name> show    show the unlocked key for the paper copy, then clear the screen
+#   bin/sgnl-keys --instance <name> check   type a copy of the key (e.g. from paper): is it this instance's key?
+#   bin/sgnl-keys --instance <name> copy <file>
+#                                           lock a copy with another holder's passphrase (they type it);
+#                                           they put it at ~/.config/sgnl/<name>.instance-key.age
+#
+# Files:
+#   instances/<name>/instance-key.pub        the public half (age1...): what the secrets file is encrypted to
+#   ~/.config/sgnl/<name>.instance-key.age   this holder's locked copy (passphrase, age scrypt)
+#   ~/.cache/sgnl/<name>.instance-key        the unlocked key, 12 h (bin/sgnl-unlock; bin/sgnl-lock removes it)
+#
+# The raw key never goes to a file unlocked except that 12 h cache (600):
+# `new` pipes age-keygen straight into age -p.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source lib/instance.sh   # mandatory --instance <name>
+die() { echo "sgnl-keys: $*" >&2; exit 1; }
+[[ ${SGNL_ENV:-} != dev ]] || die "a dev instance uses a throwaway key (bin/sgnl-dev), not this"
+dir=$SGNL_INSTANCE_DIR; [[ $dir == /* ]] || dir=$PWD/$dir
+[[ -e $dir/.git ]] || die "$SGNL_INSTANCE is not a real instance (no own git repo in $dir)"
+name=$SGNL_ORG_SLUG
+PUB=$dir/instance-key.pub
+LOCKED=$HOME/.config/sgnl/$name.instance-key.age
+CACHE=$HOME/.cache/sgnl/$name.instance-key
+tty_only() { [[ -t 0 && -t 1 ]] && { : < /dev/tty; } 2>/dev/null || die "run this in a real terminal (not via '!', not in a pipe)"; }
+umask 077
+tmp=
+trap '[[ -n $tmp ]] && rm -f "$tmp"' EXIT
+
+case ${1:-} in
+new)
+  tty_only
+  [[ ! -e $PUB ]] || die "$name already has a key ($PUB). Making another would lock out the secrets encrypted to it."
+  [[ ! -e $LOCKED ]] || die "a locked copy already exists ($LOCKED)"
+  mkdir -p "$(dirname "$LOCKED")"
+  tmp=$LOCKED.tmp
+  echo "New instance key for $name. Choose its passphrase (asked twice); keep it like a master password."
+  echo "(Leaving it empty makes age pick one and show it: write that down.)"
+  age-keygen 2>/dev/null | age -p -a -o "$tmp"
+  echo "Now type the passphrase once more, to prove the locked copy opens:"
+  pub=$(age -d "$tmp" | age-keygen -y)
+  [[ $pub == age1* ]] || die "the locked copy didn't open; nothing kept. Run it again."
+  mv "$tmp" "$LOCKED"; tmp=
+  printf '%s\n' "$pub" > "$PUB.tmp" && mv "$PUB.tmp" "$PUB" && chmod 644 "$PUB"
+  echo "Done. Locked copy: $LOCKED"
+  echo "Public half: $PUB ($pub)"
+  echo "Next: bin/sgnl-unlock --instance $name, then bin/sgnl-keys --instance $name show (paper copy)."
+  ;;
+show)
+  tty_only
+  [[ -s $CACHE ]] || die "$name is locked: bin/sgnl-unlock --instance $name"
+  {
+    echo "The instance key of $name. Write it down or print it (one line, starting AGE-SECRET-KEY-)."
+    echo "It opens every secret of $name: keep the paper safe; don't photograph it."
+    echo
+    grep -v '^#' "$CACHE"
+    echo
+    printf 'Press Enter to clear the screen. '
+  } > /dev/tty
+  read -r _ < /dev/tty
+  printf '\033[2J\033[3J\033[H' > /dev/tty   # also the scrollback
+  echo "Screen cleared. Check the copy: bin/sgnl-keys --instance $name check"
+  ;;
+check)
+  tty_only
+  [[ -s $PUB ]] || die "$name has no key yet ($PUB)"
+  printf 'Type the key (AGE-SECRET-KEY-..., not shown): ' > /dev/tty
+  IFS= read -rs k < /dev/tty; echo > /dev/tty
+  k=$(printf %s "$k" | tr -d ' \t' | tr '[:lower:]' '[:upper:]')
+  got=$(printf '%s\n' "$k" | age-keygen -y 2>/dev/null || true); k=
+  if [[ $got == "$(cat "$PUB")" ]]; then echo "OK: that is $name's instance key."
+  else die "NOT $name's instance key (a typo?). The copy can't be relied on."; fi
+  ;;
+copy)
+  tty_only
+  out=${2:-}; [[ -n $out ]] || die "copy <file>: where to write the locked copy"
+  [[ ! -e $out ]] || die "$out exists"
+  [[ -s $CACHE ]] || die "$name is locked: bin/sgnl-unlock --instance $name"
+  echo "The other holder types their own passphrase now (asked twice):"
+  tmp=$out.tmp
+  age -p -a -o "$tmp" < "$CACHE"
+  echo "And once more, to prove it opens:"
+  [[ $(age -d "$tmp" | age-keygen -y) == "$(cat "$PUB")" ]] || die "the copy didn't open; nothing kept"
+  mv "$tmp" "$out"; tmp=
+  echo "Done: $out. It is locked; it can travel. The holder puts it at ~/.config/sgnl/$name.instance-key.age"
+  ;;
+*) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

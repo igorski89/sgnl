@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Locks Vaultwarden and removes the shared session file (bin/sgnl-unlock).
+# Locks Vaultwarden, removes the shared session file and the unlocked
+# instance key (bin/sgnl-unlock).
 #
 #   bin/sgnl-lock --instance <name>     (a dev instance: its dev vault's CLI)
 set -uo pipefail
@@ -8,4 +9,6 @@ source lib/instance.sh   # mandatory --instance <name> (or SGNL_INSTANCE)
 F=${SGNL_BW_SESSION_FILE:-$HOME/.cache/sgnl/bw-session}
 bw lock >/dev/null && echo "Vaultwarden locked."
 [[ -f $F ]] && rm -P "$F" && echo "shared session file removed."
+K=$HOME/.cache/sgnl/$SGNL_ORG_SLUG.instance-key
+[[ ${SGNL_ENV:-} != dev && -f $K ]] && rm -P "$K" && echo "instance key locked."
 exit 0
