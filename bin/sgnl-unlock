@@ -3,7 +3,7 @@
 #  - its instance key (bin/sgnl-keys), if this Mac holds a locked copy
 #    (~/.config/sgnl/<name>.instance-key.age): asks for that copy's
 #    passphrase, writes the key to ~/.cache/sgnl/<name>.instance-key (600);
-#  - Vaultwarden, while the instance's secrets are still read from it:
+#  - Vaultwarden (secrets while the store is bw; the team sync, the fallback):
 # (lib/bwsession.py): asks for the master password, writes the session
 # key to ~/.cache/sgnl/bw-session (600), good for 12 h (lib/bwsession.py). Lock again with bin/sgnl-lock,
 # e.g. at the end of the day.
@@ -38,16 +38,25 @@ if [[ -f $LOCKED ]]; then
   mv "$KEY.tmp" "$KEY"
   echo "Instance key unlocked, until bin/sgnl-lock (or 12 h)."
 fi
+# Vaultwarden: needed for the secrets only while the store is bw; otherwise
+# for the team sync (bin/sgnl-vault-sync) and as the fallback, so a failure
+# here is only a warning.
+store=$(bin/sgnl-secret --store)
+vault_fail() {
+  echo "sgnl-unlock: $*" >&2
+  if [[ $store == bw ]]; then exit 1; fi
+  echo "(Vaultwarden stays locked; the secrets come from $store, so deploys work.)" >&2; exit 0
+}
 F=${SGNL_BW_SESSION_FILE:-$HOME/.cache/sgnl/bw-session}
-status=$(bw status | python3 -c 'import json, sys; print(json.load(sys.stdin)["status"])')
+status=$(bw status | python3 -c 'import json, sys; print(json.load(sys.stdin)["status"])') || vault_fail "bw status failed"
 if [[ $status == unauthenticated ]]; then
-  echo "bw is not logged in: bw login --apikey (docs/DEPLOY.md §0)" >&2; exit 1
+  vault_fail "bw is not logged in: bw login --apikey (docs/DEPLOY.md §0)"
 fi
-key=$(bw unlock --raw)   # prompts for the master password
+echo "Vaultwarden: your master password."
+key=$(bw unlock --raw) || true   # prompts for the master password
 # bw can exit 0 with no key (e.g. no terminal for the hidden prompt).
 if [[ -z $key ]]; then
-  echo "sgnl-unlock: not unlocked (no session key from bw). Run it in a terminal, not via '!'." >&2
-  exit 1
+  vault_fail "Vaultwarden not unlocked (no session key from bw). Run it in a terminal, not via '!'."
 fi
 umask 077
 mkdir -p "$(dirname "$F")"

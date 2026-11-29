@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Before anything reaches the public repo: the commits being pushed must
 # name no instance (bin/sgnl-split-check), contain nothing gitleaks flags
-# (.gitleaks.toml) and no real secret value from the vault. Checked: the
+# (.gitleaks.toml) and no real secret value of an instance. Checked: the
 # pushed tree, the lines every pushed commit adds (a secret added and
 # removed within the push stays in public history), and the commit
 # messages with author and committer (a clone without the no-reply email
 # would publish a private one). Runs only for the SGNL repo itself; the
-# private instance repos (instances/<name>/, their own git repos) are skipped. A locked vault refuses
+# private instance repos (instances/<name>/, their own git repos) are skipped. A locked instance refuses
 # the push (bin/sgnl-unlock). Emergency override, knowingly:
 # SGNL_PUSH_UNCHECKED=1 git push
 set -euo pipefail
@@ -16,8 +16,8 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 insts=(); while IFS= read -r n; do [[ -n $n ]] && insts+=("$n"); done < <(python3 "$root/lib/instance.py" --private)   # bash 3.2 (macOS): no mapfile
 [[ $(git rev-parse --show-toplevel) == "$root" ]] || exit 0
 [[ -n ${SGNL_PUSH_UNCHECKED:-} ]] && { echo "pre-push: checks SKIPPED (SGNL_PUSH_UNCHECKED)" >&2; exit 0; }
-# The real vault only: no csv/dummy store, no SGNL_SECRET_* stand-ins.
-export SGNL_SECRETS=bw
+# Each instance's own store (its sgnl.env): no override, no SGNL_SECRET_* stand-ins.
+unset SGNL_SECRETS
 for v in $(compgen -e | grep '^SGNL_SECRET_' || true); do unset "$v"; done
 
 zero=0000000000000000000000000000000000000000
@@ -50,7 +50,7 @@ if not vals:
 r = subprocess.run(["grep", "-rlaF", "-f", "/dev/stdin", sys.argv[1]], input="\n".join(vals), text=True, capture_output=True)
 if r.stdout.strip():
     sys.exit("a real secret value is in: " + r.stdout.strip().replace(sys.argv[1] + "/", "the pushed "))' "$t" ||
-    fail "secret check failed for $inst (see above; if the vault is locked: bin/sgnl-unlock --instance $inst)"
+    fail "secret check failed for $inst (see above; if it is locked: bin/sgnl-unlock --instance $inst)"
   done
   rm -rf "${t:?}"; trap - EXIT
 done

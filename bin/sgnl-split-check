@@ -14,10 +14,10 @@ cd "$(dirname "$0")/.."
 source lib/instance.sh
 
 pats=()
-# Instance values (not the generic ones: time zone, AWS SMTP host).
+# Instance values (not the generic ones: time zone, AWS SMTP host, the secret store).
 while IFS='=' read -r k _; do
   [[ $k =~ ^SGNL_[A-Z0-9_]+$ ]] || continue
-  case $k in SGNL_TZ|SGNL_SMTP_HOST) continue ;; esac
+  case $k in SGNL_TZ|SGNL_SMTP_HOST|SGNL_SECRET_STORE) continue ;; esac
   v=${!k}; [[ ${#v} -ge 3 ]] || continue
   pats+=("\\b$(sed 's/[][\.*^$+?(){}|/]/\\&/g' <<<"$v")\\b")
 done < "$SGNL_INSTANCE_DIR/sgnl.env"
