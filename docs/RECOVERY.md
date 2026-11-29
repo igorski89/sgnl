@@ -7,9 +7,17 @@
 > through `bin/sgnl-env --instance <name> kamal ...` or `bin/sgnl-deploy`.
 > Dev environments: `bin/sgnl-dev ...` (always `dev`).
 
-**Status: draft (2026-11-17), not yet run end to end.** The drill (F2 in
-`../instance/docs/PLAN-recovery.md`) runs it on a throwaway server; fix this file with
-whatever it finds.
+**Status: rehearsed end to end on 2026-11-30** (a throwaway arm64 VM on the
+operator's Mac, from a blank home folder and the sheet's values only; every
+app came back with its data, the MCP smoke test passed). Not rehearsed:
+opening the PDF itself, prod's amd64 images, `host/harden.sh`, DNS, the
+backup timer. Fixes it found are in phases 4 and 5 below.
+
+**A rehearsal must never reach the internet from the restored apps**: they
+hold the real keys. Unblocked, the mail server sends its queue through SES
+and renews its certificate through the Cloudflare DNS token (both seen,
+blocked, in the rehearsal); the backup timer would write to the real
+backups. No DNS change, no backup install, no `git push`, no hooks.
 
 Written for an agent (or a person) holding the recovery sheet
 (a password-protected PDF, made by `bin/sgnl-recovery-sheet`):
@@ -108,21 +116,29 @@ Before any app starts on an empty volume (Stalwart especially: it must
 not accept mail into an empty store).
 
 ```bash
-bin/sgnl-backup-install           # restic.env + notify.env on the host (timer: disable until 6)
-ssh root@<ip> 'systemctl disable --now sgnl-backup.timer'
+# restic.env only (no timer yet: bin/sgnl-backup-install comes in phase 6),
+# the values through stdin, never on a command line:
+{ echo "RESTIC_REPOSITORY=s3:https://$SGNL_R2_ENDPOINT/$SGNL_BACKUP_BUCKET"   # from instances/<name>/sgnl.env
+  echo "AWS_ACCESS_KEY_ID=$(bin/sgnl-secret --instance <name> backup-s3-access-key-id)"
+  echo "AWS_SECRET_ACCESS_KEY=$(bin/sgnl-secret --instance <name> backup-s3-secret-access-key)"
+  echo "RESTIC_PASSWORD=$(bin/sgnl-secret --instance <name> restic-password)"
+} | ssh root@<ip> 'install -d -m 700 /opt/sgnl/backup && umask 077 && cat > /opt/sgnl/backup/restic.env'
+# --no-lock: a restore only reads; without it restic writes a lock into the repo.
 ssh root@<ip> 'docker run --rm --env-file /opt/sgnl/backup/restic.env \
   -v /opt/sgnl/backup:/restore restic/restic:0.19.1 \
-  restore latest --host sgnl --target /restore/r'
+  --no-lock restore latest --host sgnl --target /restore/r'
 ```
 
-Then, per volume in `APPS` of `host/backup/sgnl-backup.sh`
-(`sgnl_stalwart_v1`, `sgnl_forgejo_data`, `sgnl_vaultwarden_data`,
+Then every volume in the backup (each folder in `staging/`: today
+`sgnl_stalwart_v1`, `sgnl_forgejo_data`, `sgnl_vaultwarden_data`,
 `sgnl_opencloud_config`, `sgnl_opencloud_data`, `sgnl_listmonk_data`,
-`sgnl_listmonk_uploads`, `sgnl_bulwark_data`, `sgnl_id_data`):
+`sgnl_listmonk_uploads`, `sgnl_bulwark_data`, `sgnl_id_data`,
+`sgnl_mcp_audit`):
 
 ```bash
-ssh root@<ip> 'docker volume create <vol> && \
-  rsync -aHAX --delete /opt/sgnl/backup/r/staging/<vol>/ /var/lib/docker/volumes/<vol>/_data/'
+ssh root@<ip> 'apt-get install -y rsync; for vol in $(ls /opt/sgnl/backup/r/staging); do
+  docker volume create $vol >/dev/null &&
+  rsync -aHAX --delete /opt/sgnl/backup/r/staging/$vol/ /var/lib/docker/volumes/$vol/_data/; done'
 ```
 
 Ownership is kept by rsync (`-a`, numeric ids from the backup). Stalwart's
@@ -143,6 +159,12 @@ Follow `docs/DEPLOY.md` §1–6c with these differences:
   invite steps. listmonk keeps everything (settings,
   lists, subscribers, users) in its SQLite file in `sgnl_listmonk_data`,
   restored with the volumes above: just deploy it.
+- **Stalwart 1.x needs the login server reachable over HTTPS when it
+  starts** (the root placeholder and its certificate, §1): otherwise its
+  login directory fails to start and every mail request answers 500 until
+  a restart (seen in the rehearsal). After phase 5, restart it once
+  (`docker restart` its container) and check
+  `curl -s https://mail.sgnl.example.com/api/discover/x@example.com` shows the issuer.
 - **Stalwart 1.x** starts on the restored `sgnl_stalwart_v1`;
   `bin/stalwart-apply` (and `stalwart/plan-oidc.ndjson`) is safe to re-run.
 - **AWS needs nothing:** the SES pipeline, campaigns configuration set and
@@ -189,5 +211,7 @@ and vault.
 
 - Tooling is written for macOS; untested on Linux (CI only checks that
   the example instance renders).
-- Phases 4–5 are assembled from per-service restore drills that passed,
-  not from a full rebuild.
+- Phases 4–5 were rehearsed on an arm64 VM with the dev overlays
+  (`-d dev`) for the architecture and certificates; on a real server,
+  prod's own configs and ACME. The Collabora proof key isn't in the
+  backups: `bin/sgnl-collabora-proof-key` makes a new one (fine).
