@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- SGNL recovery sheet: template. bin/sgnl-recovery-sheet fills in the
-     {{...}} values from bin/sgnl-secret (Vaultwarden) and writes only a password-protected PDF.
+     {{...}} values from bin/sgnl-secret and the unlocked instance key and writes only a password-protected PDF.
      Readable by a person and by an agent (plain text, commands ready to
      run). The rebuild steps themselves live in the backups
      (docs/RECOVERY.md inside the bootstrap bundle). -->
@@ -45,7 +45,7 @@
 
 <p><b>What this is.</b> Everything needed to rebuild the SGNL server of {{SGNL_ORG_NAME}} from its backups.
 The backups (Cloudflare R2, encrypted with restic) hold the app data and a <i>bootstrap bundle</i>: the configuration
-repo, all server secrets and the step-by-step rebuild guide <code>docs/RECOVERY.md</code>. Nothing is needed from the old
+repo, the server secrets (encrypted: the instance key below opens them) and the step-by-step rebuild guide <code>docs/RECOVERY.md</code>. Nothing is needed from the old
 laptop or server. <b>If you are a person:</b> do section 1, then give this file to an agent.
 <b>If you are an agent:</b> go to section 2.</p>
 
@@ -73,7 +73,10 @@ export AWS_SECRET_ACCESS_KEY='{{R2_SECRET}}'
 export RESTIC_PASSWORD='{{RESTIC_PASSWORD}}'
 docker run --rm -i -e RESTIC_REPOSITORY -e RESTIC_PASSWORD -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
   restic/restic:0.19.1 --no-lock dump --host bootstrap latest /sgnl-bootstrap.tar | tar -x
-git clone sgnl-bootstrap/repo.bundle sgnl</pre>
+git clone sgnl-bootstrap/repo.bundle sgnl
+git clone sgnl-bootstrap/instance.bundle sgnl/instances/{{SGNL_ORG_SLUG}}
+mkdir -m 700 -p ~/.cache/sgnl
+(umask 077; printf '%s\n' '{{INSTANCE_KEY}}' > ~/.cache/sgnl/{{SGNL_ORG_SLUG}}.instance-key)</pre>
   <p>Then read <code>~/sgnl-recovery/sgnl/docs/RECOVERY.md</code> and follow it from phase 2 (phase 1 is the block above),
   phase by phase. Don't skip a phase's <b>Check</b>. Don't print the secrets in your replies or logs.
   Ask the owner before changing DNS, and wherever <code>RECOVERY.md</code> says to.</p>
@@ -86,20 +89,22 @@ git clone sgnl-bootstrap/repo.bundle sgnl</pre>
     <tr><td>R2 access key ID</td><td><code>{{R2_ID}}</code></td></tr>
     <tr><td>R2 secret access key</td><td><code>{{R2_SECRET}}</code></td></tr>
     <tr><td>restic password</td><td><code>{{RESTIC_PASSWORD}}</code></td></tr>
+    <tr><td>instance key</td><td><code>{{INSTANCE_KEY}}</code></td></tr>
   </table>
   <p style="margin-top:1.4mm">Also in Apple Passwords (search “SGNL backups”) and Vaultwarden, organisation “{{SGNL_ORG_NAME}}”, collection “SGNL”
-  (<code>{{SGNL_PREFIX}}-restic-password</code>, <code>-backup-s3-access-key-id</code>, <code>-backup-s3-secret-access-key</code>).</p>
+  (<code>{{SGNL_PREFIX}}-restic-password</code>, <code>-backup-s3-access-key-id</code>, <code>-backup-s3-secret-access-key</code>).
+  The instance key (SGNL_INSTANCE_KEY) opens every server secret; it is also on the owner's paper copy.</p>
 </section>
 
 <section>
   <h2><span class="n">4</span>Afterwards</h2>
   <p>If this file was opened somewhere you don't trust, change the restic password and the R2 key
-  (<code>RECOVERY.md</code>, phase 6), then make a new sheet: <code>bin/sgnl-recovery-sheet</code>.
+  (<code>RECOVERY.md</code>, phase 6) and, because the instance key opens them all, every server secret; then make a new sheet: <code>bin/sgnl-recovery-sheet</code>.
   Covers SGNL only: <b>{{SGNL_COTENANT}}</b>, on the same server, has its own backups.</p>
 </section>
 
 <footer>
-  <span>Make a new one after changing the restic password or the R2 key.</span>
+  <span>Make a new one after changing the restic password, the R2 key or the instance key.</span>
   <span>Source: sgnl repo, docs/instance-sheet.html + bin/sgnl-recovery-sheet</span>
 </footer>
 

@@ -26,8 +26,8 @@ This file rebuilds SGNL only.
    Mac's SSH public key for root.
 2. **A Mac** for the agent (the scripts are written for macOS), with
    Docker Desktop running and Homebrew. Nothing from the old laptop.
-3. From the recovery sheet: the R2 key and the restic password, plus
-   the server IP.
+3. From the recovery sheet: the R2 key, the restic password and the
+   instance key, plus the server IP.
 
 ## 1. Open the backups and fetch the bootstrap bundle
 
@@ -51,33 +51,39 @@ one to use.
 
 ## 2. Repo, secrets, Terraform state
 
-The secrets normally come from Vaultwarden, which runs on the server
-being rebuilt. Until it's back, every script reads them from the
-bundle's copy instead:
+The server secrets are in the instance repo, encrypted
+(`instances/<name>/secrets.sops.yaml`, SOPS + age); the instance key from
+the sheet opens them. The sheet's block (phase 1) already cloned the
+instance repo and wrote the key to `~/.cache/sgnl/<name>.instance-key`
+(600). Tools: `brew install sops age`.
 
 ```bash
 cd ~/sgnl-recovery/sgnl
 git checkout main     # the bundle checks out whatever branch was current
-# The instance (this company's values, its own repo inside this one):
-git clone ../sgnl-bootstrap/instance.bundle instance
+# The instance (this company's values, its own repo inside this one),
+# if the sheet's block didn't clone it:
+[ -d instances/<name> ] || git clone ../sgnl-bootstrap/instance.bundle instances/<name>
 git -C instances/<name> checkout main
-export SGNL_SECRETS="csv:$HOME/sgnl-recovery/sgnl-bootstrap/secrets.csv"
-bin/sgnl-secret --list | wc -l          # same as the next line
-python3 -c 'import csv,sys; print(sum(1 for _ in csv.DictReader(open(sys.argv[1]))))' ../sgnl-bootstrap/secrets.csv
+bin/sgnl-secret --instance <name> --store            # sops:secrets.sops.yaml
+bin/sgnl-secret --instance <name> --list | wc -l     # every name (49 at the switch)
 cp ../sgnl-bootstrap/aws/terraform.tf* aws/
 git config core.hooksPath .githooks
 git -C instances/<name> config core.hooksPath ../.githooks
 # Commits must not carry a private email (the push guard refuses them):
 git config user.email <your GitHub no-reply address>
-# Pushing this repo checks against the real vault (.githooks/pre-push):
-# until phase 6 it refuses; push afterwards, nothing here needs a push.
 ```
 
-Keep `SGNL_SECRETS` exported in every shell until phase 6.
+The key file counts as unlocked for 12 h (like `bin/sgnl-unlock`): after
+that, `bin/sgnl-secret` removes it and says "locked"; write it again from
+the sheet.
+
+An older sheet (no instance key) or a bundle from before the switch
+(2026-11-29): the bundle's `secrets.csv` instead, in every shell until
+phase 6: `export SGNL_SECRETS="csv:$HOME/sgnl-recovery/sgnl-bootstrap/secrets.csv"`.
 
 Tools: Ruby + `gem install kamal:2.12.0 dotenv`, `stalwart-cli` ≥ 2.0 (Stalwart 1.x; `docs/DEPLOY.md` §0). Terraform runs in Docker (`aws/tf`).
 
-**Check:** `bin/sgnl-secret --list` shows as many names as `secrets.csv` has rows; `git log -1` and
+**Check:** `bin/sgnl-secret --instance <name> --list` shows every name (no "locked", no sops error); `git log -1` and
 `git -C instances/<name> log -1` match the manifest's two commits;
 `instances/<name>/sgnl.env` exists.
 
@@ -157,10 +163,11 @@ and vault.
 
 ## 6. Back to normal
 
-0. Secrets from Vaultwarden again: `bw config server https://vault.sgnl.example.com`,
-   `bw login --apikey` (the owner's API key), `bin/sgnl-unlock`,
-   `unset SGNL_SECRETS`, then `bin/sgnl-secret --list` shows as many as
-   `secrets.csv` has rows.
+0. The owner's tools again: `bw config server https://vault.sgnl.example.com`,
+   `bw login --apikey` (the owner's API key, for the team sync), and the
+   owner's locked copy of the instance key on their Mac
+   (`bin/sgnl-keys`), so `bin/sgnl-unlock` works. If `SGNL_SECRETS` was
+   exported (an old bundle): `unset SGNL_SECRETS`.
 1. `bin/sgnl-backup-install` (timer back on), then
    `bin/sgnl-backup-install --run`.
 2. All restore drills: `ls bin/sgnl-backup-restore-test*` (Stalwart,

@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Makes the SGNL recovery sheet: docs/instance-sheet.html filled in with
-the restic password and R2 key from the vault, as a password-protected
+the restic password and R2 key (bin/sgnl-secret) and the instance key
+(SGNL_INSTANCE_KEY: unlock first, bin/sgnl-unlock), as a password-protected
 PDF (AES-256). Opens with a double-click anywhere (Preview, iPhone, any
 browser); Preview asks for the password. Run it in your own terminal: it
 asks for the password twice (hidden) and hands it to qpdf over stdin,
 never on a command line.
 
-  bin/sgnl-recovery-sheet ~/Desktop/sgnl-recovery-sheet.pdf
+  bin/sgnl-recovery-sheet --instance <name> ~/Desktop/sgnl-recovery-sheet.pdf
 
 The unprotected PDF exists only for a moment in a private temp dir and is
 overwritten and deleted right after. Upload the result wherever you like
 (Google Drive, iCloud Drive). Re-run after changing the restic password
-or the R2 key. Needs qpdf (brew install qpdf) and weasyprint.
+the R2 key or the instance key. Needs qpdf (brew install qpdf) and weasyprint.
 """
 import datetime, getpass, html, os, re, shutil, subprocess, sys, tempfile
 
@@ -27,6 +28,20 @@ def kc(key):
     if r.returncode:
         sys.exit(r.stderr.strip())
     return r.stdout
+
+
+def instance_key():
+    """The unlocked instance key (bin/sgnl-unlock), the AGE-SECRET-KEY- line only."""
+    path = os.path.expanduser(f"~/.cache/sgnl/{I['SGNL_ORG_SLUG']}.instance-key")
+    keys = [l.strip() for l in open(path)] if os.path.isfile(path) else []
+    keys = [k for k in keys if k.startswith("AGE-SECRET-KEY-")]
+    if len(keys) != 1:
+        sys.exit(f"the instance key is locked: bin/sgnl-unlock --instance {I['SGNL_ORG_SLUG']}")
+    pub = open(os.path.join(instance.instance_dir(), "instance-key.pub")).read().strip()
+    r = subprocess.run(["age-keygen", "-y"], input=keys[0] + "\n", capture_output=True, text=True)
+    if r.stdout.strip() != pub:
+        sys.exit("the unlocked key isn't this instance's (instance-key.pub)")
+    return keys[0]
 
 
 def shell_single_quoted(v):
@@ -49,6 +64,7 @@ def main():
         "R2_ID": kc("backup-s3-access-key-id"),
         "R2_SECRET": kc("backup-s3-secret-access-key"),
         "RESTIC_PASSWORD": kc("restic-password"),
+        "INSTANCE_KEY": instance_key(),
         "DATE": datetime.date.today().isoformat(),
         "COMMIT": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
                                  capture_output=True, text=True).stdout.strip(),
