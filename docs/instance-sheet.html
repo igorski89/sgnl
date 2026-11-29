@@ -76,7 +76,8 @@ docker run --rm -i -e RESTIC_REPOSITORY -e RESTIC_PASSWORD -e AWS_ACCESS_KEY_ID 
 git clone sgnl-bootstrap/repo.bundle sgnl
 git clone sgnl-bootstrap/instance.bundle sgnl/instances/{{SGNL_ORG_SLUG}}
 mkdir -m 700 -p ~/.cache/sgnl
-(umask 077; printf '%s\n' '{{INSTANCE_KEY}}' > ~/.cache/sgnl/{{SGNL_ORG_SLUG}}.instance-key)</pre>
+K='{{INSTANCE_KEY}}'
+(umask 077; printf '%s\n' "$K" > ~/.cache/sgnl/{{SGNL_ORG_SLUG}}.instance-key); unset K</pre>
   <p>Then read <code>~/sgnl-recovery/sgnl/docs/RECOVERY.md</code> and follow it from phase 2 (phase 1 is the block above),
   phase by phase. Don't skip a phase's <b>Check</b>. Don't print the secrets in your replies or logs.
   Ask the owner before changing DNS, and wherever <code>RECOVERY.md</code> says to.</p>

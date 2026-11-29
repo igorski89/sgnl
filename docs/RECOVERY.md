@@ -14,10 +14,11 @@ opening the PDF itself, prod's amd64 images, `host/harden.sh`, DNS, the
 backup timer. Fixes it found are in phases 4 and 5 below.
 
 **A rehearsal must never reach the internet from the restored apps**: they
-hold the real keys. Unblocked, the mail server sends its queue through SES
-and renews its certificate through the Cloudflare DNS token (both seen,
-blocked, in the rehearsal); the backup timer would write to the real
-backups. No DNS change, no backup install, no `git push`, no hooks.
+hold the real keys. Unblocked, the mail server could send its queue
+through SES and renew its certificate through the Cloudflare DNS token, the
+apps' notification mail would go out, and the backup timer would write to
+the real backups. (In the rehearsal the blocked attempts were the login
+server's mail check and the proxy asking for a certificate.) No DNS change, no backup install, no `git push`, no hooks.
 
 Written for an agent (or a person) holding the recovery sheet
 (a password-protected PDF, made by `bin/sgnl-recovery-sheet`):
@@ -159,6 +160,13 @@ Follow `docs/DEPLOY.md` §1–6c with these differences:
   invite steps. listmonk keeps everything (settings,
   lists, subscribers, users) in its SQLite file in `sgnl_listmonk_data`,
   restored with the volumes above: just deploy it.
+- **Stalwart's base image is not in any public registry**: prod's
+  `STALWART_IMAGE` (`docker/stalwart/Dockerfile`) is
+  `localhost:5555/stalwart-sgnl:<tag>`, built from the fork
+  (github.com/<owner>/stalwart, branch `sgnl`) on the operator's Mac. On a
+  new Mac, build and push it first as in `docs/DEPLOY.md` ("Stalwart runs our fork", 30-60 min),
+  before `bin/sgnl-deploy stalwart`. (The rehearsal used the copy on the
+  operator's Mac: not tested from nothing.)
 - **Stalwart 1.x needs the login server reachable over HTTPS when it
   starts** (the root placeholder and its certificate, §1): otherwise its
   login directory fails to start and every mail request answers 500 until
