@@ -5,12 +5,13 @@ restic backups, as its own snapshot (host "bootstrap", tag "bootstrap"):
   sgnl-bootstrap/repo.bundle       the SGNL repo (git bundle --all)
   sgnl-bootstrap/instance.bundle   the instance's own repo (instances/<name>/), once it
                                    is its own repo (git bundle --all)
-  sgnl-bootstrap/secrets.csv       every live secret (bin/sgnl-breakglass-export)
   sgnl-bootstrap/aws/terraform.tfstate, terraform.tfvars   (git-ignored)
   sgnl-bootstrap/MANIFEST.txt      commit, date, what's inside
 
 Built in memory and streamed into restic (--stdin): nothing unencrypted
-on disk. Opened with the restic password:
+on disk. No secrets in it: they live encrypted in the instance repo
+(secrets.sops.yaml, opened with the instance key from the recovery
+sheet). Opened with the restic password:
 
   restic dump --host bootstrap latest /sgnl-bootstrap.tar | tar -x
 
@@ -57,7 +58,6 @@ def main():
         dirty = dirty or bool(run(git + ["status", "--porcelain"], text=True).strip())
         files[f"{name}.bundle"] = run(git + ["bundle", "create", "-", "--all"], stderr=subprocess.DEVNULL)
         commits.append(f"{name}: {commit}")
-    files["secrets.csv"] = run(["bin/sgnl-breakglass-export", "-"])
     for p in ["aws/terraform.tfstate", "aws/terraform.tfvars"]:
         with open(os.path.join(ROOT, p), "rb") as f:
             files[p] = f.read()
@@ -66,8 +66,8 @@ def main():
         + "".join(f"commit {c}\n" for c in commits)
         + f"uncommitted changes when pushed: {'yes' if dirty else 'no'}\n"
         "files: repo.bundle (git clone repo.bundle sgnl), instance.bundle if present "
-        f"(git clone instance.bundle sgnl/instances/{I['SGNL_ORG_SLUG']}), secrets.csv (secrets export; "
-        "Username = item name), aws/terraform.tfstate, aws/terraform.tfvars\n"
+        f"(git clone instance.bundle sgnl/instances/{I['SGNL_ORG_SLUG']}; its secrets.sops.yaml opens "
+        "with the instance key), aws/terraform.tfstate, aws/terraform.tfvars\n"
         "next: docs/RECOVERY.md in the repo\n").encode()
 
     buf = io.BytesIO()

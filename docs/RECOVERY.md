@@ -86,9 +86,9 @@ The key file counts as unlocked for 12 h (like `bin/sgnl-unlock`): after
 that, `bin/sgnl-secret` removes it and says "locked"; write it again from
 the sheet.
 
-An older sheet (no instance key) or a bundle from before the switch
-(2026-11-29): the bundle's `secrets.csv` instead, in every shell until
-phase 6: `export SGNL_SECRETS="csv:$HOME/sgnl-recovery/sgnl-bootstrap/secrets.csv"`.
+Bundles carry no secrets (since 2026-11-30): without the instance key
+from the sheet, nothing opens. An older sheet without the key is no use;
+make a new one (`bin/sgnl-recovery-sheet`).
 
 Tools: Ruby + `gem install kamal:2.12.0 dotenv`, `stalwart-cli` ≥ 2.0 (Stalwart 1.x; `docs/DEPLOY.md` §0). Terraform runs in Docker (`aws/tf`).
 
@@ -196,8 +196,7 @@ and vault.
 0. The owner's tools again: `bw config server https://vault.sgnl.example.com`,
    `bw login --apikey` (the owner's API key, for the team sync), and the
    owner's locked copy of the instance key on their Mac
-   (`bin/sgnl-keys`), so `bin/sgnl-unlock` works. If `SGNL_SECRETS` was
-   exported (an old bundle): `unset SGNL_SECRETS`.
+   (`bin/sgnl-keys`), so `bin/sgnl-unlock` works.
 1. `bin/sgnl-backup-install` (timer back on), then
    `bin/sgnl-backup-install --run`.
 2. All restore drills: `ls bin/sgnl-backup-restore-test*` (Stalwart,
@@ -207,13 +206,13 @@ and vault.
 3. Inbound mail since the snapshot is in S3 for 30 days (`incoming/`):
    replay it (`aws/README.md`).
 4. If the sheet was handed around: change the restic password
-   (`restic key add`, then `restic key remove` the old one; update the
-   Vaultwarden item `example-sgnl-restic-password`, Apple Passwords,
-   then `bin/sgnl-backup-install`) and the R2 key (new token in
+   (`restic key add`, then `restic key remove` the old one; store it with
+   `bin/sgnl-secret --set restic-password` and commit the instance repo,
+   Apple Passwords, then `bin/sgnl-backup-install`) and the R2 key (new token in
    Cloudflare, same update path); make a new sheet with
    `bin/sgnl-recovery-sheet`.
 5. Move the repo out of `~/sgnl-recovery` (e.g. to `~/Work/sgnl`), then
-   delete `~/sgnl-recovery/sgnl-bootstrap`: it holds `secrets.csv`.
+   delete `~/sgnl-recovery/sgnl-bootstrap`.
 
 ## Known gaps (fix after the drill)
 
