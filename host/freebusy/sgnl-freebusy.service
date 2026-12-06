@@ -1,0 +1,15 @@
+[Unit]
+Description=sgnl free/busy sharing between colleagues (bin/sgnl-freebusy-sync)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# SGNL_FREEBUSY_BASE and STALWART_RECOVERY_ADMIN, root-only (bin/sgnl-freebusy-install).
+EnvironmentFile=/opt/sgnl/freebusy/freebusy.env
+ExecStart=/usr/bin/python3 -I /opt/sgnl/freebusy/sgnl-freebusy-sync
+TimeoutStartSec=10min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

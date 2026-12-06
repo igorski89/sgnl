@@ -286,6 +286,7 @@ bin/sgnl-deploy listmonk                    # our fork's image (SQLite); first s
 # client "listmonk" is in id/configuration.yml (bin/sgnl-deploy id)
 bin/sgnl-listmonk-setup                     # root URL, SSO login, admin's email, SES, bounces
 bin/sgnl-backup-install                     # nightly copy of the database + uploads volumes
+bin/sgnl-freebusy-install                   # free/busy between colleagues, every 15 min (needs Stalwart)
 ```
 
 listmonk runs our fork, github.com/igorski89/listmonk: upstream listmonk

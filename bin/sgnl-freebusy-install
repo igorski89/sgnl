@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Installs (or updates) the free/busy sharing timer on the host: every 15
+# minutes bin/sgnl-freebusy-sync runs there, so new colleagues see each
+# other's busy times without anyone running it by hand. The recovery admin
+# goes into a root-only env file on the host (the same credential Stalwart's
+# own env file there already holds); it never goes to the MCP gateway.
+# Idempotent; re-run after changing the script or rotating the admin.
+#
+#   bin/sgnl-freebusy-install --instance <name>          # install/update, enable the timer
+#   bin/sgnl-freebusy-install --instance <name> --run    # ...and run it once now
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+source lib/instance.sh
+HOST=root@$SGNL_HOST
+
+admin=$(bin/sgnl-secret stalwart-recovery-admin)
+env_file=$(printf 'SGNL_FREEBUSY_BASE=https://mail.%s\nSTALWART_RECOVERY_ADMIN=%s\n' "$SGNL_APPS_DOMAIN" "$admin")
+unset admin
+
+COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -cf - \
+  -C bin sgnl-freebusy-sync -C ../host/freebusy sgnl-freebusy.service sgnl-freebusy.timer |
+  ssh "$HOST" 'set -e
+    install -d -m 700 /opt/sgnl/freebusy
+    tar -xf - --no-same-owner -C /opt/sgnl/freebusy
+    chmod 700 /opt/sgnl/freebusy/sgnl-freebusy-sync
+    mv /opt/sgnl/freebusy/sgnl-freebusy.service /opt/sgnl/freebusy/sgnl-freebusy.timer /etc/systemd/system/'
+
+# The secret over stdin, never on a command line.
+echo "$env_file" | ssh "$HOST" 'umask 077; cat > /opt/sgnl/freebusy/freebusy.env'
+
+ssh "$HOST" 'set -e
+  systemctl daemon-reload
+  systemctl enable --now sgnl-freebusy.timer >/dev/null
+  systemctl list-timers sgnl-freebusy.timer --no-pager | head -2'
+
+if [[ ${1:-} == --run ]]; then
+  ssh "$HOST" 'systemctl start sgnl-freebusy.service; journalctl -u sgnl-freebusy -n 20 --no-pager -o cat'
+fi

@@ -198,7 +198,8 @@ and vault.
    owner's locked copy of the instance key on their Mac
    (`bin/sgnl-keys`), so `bin/sgnl-unlock` works.
 1. `bin/sgnl-backup-install` (timer back on), then
-   `bin/sgnl-backup-install --run`.
+   `bin/sgnl-backup-install --run`. `bin/sgnl-freebusy-install` (the
+   free/busy timer back on).
 2. All restore drills: `ls bin/sgnl-backup-restore-test*` (Stalwart,
    login server, listmonk, Forgejo, Vaultwarden, OpenCloud).
    `bin/sgnl-vault-sync` once (Vaultwarden organisation, groups,

@@ -222,9 +222,12 @@ titles or details), and can look colleagues up in the company directory
 Stalwart has no server default for free/busy, so `bin/sgnl-freebusy-sync`
 shares each person's calendars with each colleague with only
 `mayReadFreeBusy` (idempotent; never lowers an existing share).
-`bin/sgnl-id finish-invite` runs it; a new person whose mailbox doesn't
-exist yet (no first login) is picked up the next time it runs, so run it
-once more after their first login.
+It runs on the server every 15 minutes (systemd timer `sgnl-freebusy.timer`,
+installed by `bin/sgnl-freebusy-install`), so a new person is picked up
+within 15 minutes of their first login, with nothing to run by hand. It
+needs the mail server's recovery admin, which is why it runs on the server
+and never in the MCP gateway (decided 2026-12-06). Logs:
+`journalctl -u sgnl-freebusy`.
 
 ## Shared mailboxes (groups)
 

@@ -15,27 +15,31 @@ rights. Logs in as each person through the recovery admin's impersonation
 """
 import base64, json, os, subprocess, sys, urllib.request
 
-ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "lib"))
-import instance  # noqa: E402
-
-I = instance.load()
-BASE = f"https://mail.{I['SGNL_APPS_DOMAIN']}"
 SKIP = set(os.environ.get("SGNL_FREEBUSY_SKIP", "mcp-gateway,ses-relay").split(","))
+if os.environ.get("SGNL_FREEBUSY_BASE"):
+    # On the host (systemd timer, bin/sgnl-freebusy-install): the URL and the
+    # recovery admin ("user:password") come from a root-only env file.
+    BASE = os.environ["SGNL_FREEBUSY_BASE"]
+    ADMIN = os.environ.get("STALWART_RECOVERY_ADMIN", "")
+else:
+    ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    sys.path.insert(0, os.path.join(ROOT, "lib"))
+    import instance  # noqa: E402
+
+    I = instance.load()
+    BASE = f"https://mail.{I['SGNL_APPS_DOMAIN']}"
+    r = subprocess.run([os.path.join(ROOT, "bin", "sgnl-secret"), "stalwart-recovery-admin"],
+                       capture_output=True, text=True)
+    if r.returncode:
+        sys.exit("sgnl-freebusy-sync: " + r.stderr.strip())
+    ADMIN = r.stdout.strip()
 DRY = sys.argv[1:] == ["--dry-run"]
 if sys.argv[1:] not in ([], ["--dry-run"]):
     sys.exit(__doc__)
 
-
-def secret(name):
-    r = subprocess.run([os.path.join(ROOT, "bin", "sgnl-secret"), name], capture_output=True, text=True)
-    if r.returncode:
-        sys.exit("sgnl-freebusy-sync: " + r.stderr.strip())
-    return r.stdout.strip()
-
-
-ADMIN = secret("stalwart-recovery-admin")
-ADMIN_USER, ADMIN_PASS = ADMIN.split(":", 1)
+ADMIN_USER, _, ADMIN_PASS = ADMIN.partition(":")
+if not ADMIN_PASS:
+    sys.exit("sgnl-freebusy-sync: no recovery admin credential")
 
 
 def req(user, path, body=None):
@@ -47,15 +51,26 @@ def req(user, path, body=None):
 
 
 def people():
-    out = subprocess.run(["stalwart-cli", "query", "Account"], capture_output=True, text=True,
-                         env=dict(os.environ, STALWART_URL=BASE, STALWART_USER=ADMIN_USER, STALWART_PASSWORD=ADMIN_PASS))
-    if out.returncode:
-        sys.exit("sgnl-freebusy-sync: stalwart-cli query Account failed: " + out.stderr.strip()[-200:])
+    """Addresses of all user accounts, through the management API (as the admin)."""
+    auth = base64.b64encode(f"{ADMIN_USER}:{ADMIN_PASS}".encode()).decode()
+
+    def call(name, args):
+        r = urllib.request.Request(BASE + "/jmap/", data=json.dumps({
+            "using": ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"],
+            "methodCalls": [[name, args, "0"]]}).encode(),
+            headers={"Authorization": "Basic " + auth, "Content-Type": "application/json"})
+        with urllib.request.urlopen(r, timeout=60) as f:
+            kind, res, _ = json.load(f)["methodResponses"][0]
+        if kind == "error":
+            sys.exit(f"sgnl-freebusy-sync: {name}: {res.get('type')} {res.get('description', '')}")
+        return res
+
+    domains = {d["id"]: d["name"] for d in call("x:Domain/get", {}).get("list", [])}
+    ids = call("x:Account/query", {}).get("ids", [])
     res = []
-    for line in out.stdout.splitlines()[1:]:
-        parts = line.split()
-        if len(parts) >= 2 and "@" in parts[1]:
-            res.append(parts[1])
+    for a in call("x:Account/get", {"ids": ids, "properties": ["@type", "name", "domainId"]}).get("list", []) if ids else []:
+        if a.get("@type") == "User" and a.get("domainId") in domains:
+            res.append(f"{a['name']}@{domains[a['domainId']]}")
     return res
 
 
