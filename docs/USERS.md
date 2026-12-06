@@ -193,8 +193,9 @@ weasyprint <user>.html <user>-onboarding.pdf && rm <user>.html
    from the login system, and goes to the **new** company mailbox (not
    the personal one). After step 6, in the webmail: the email "Join
    <company>" → "Join Organization" → log in with single sign-on as in
-   step 6. Then tell the admin "vault joined": they confirm it
-   (`bin/sgnl-vault-sync`), and only then do the company's shared
+   step 6. Then tell the admin "vault joined": an owner confirms it
+   (web vault → Members → Confirm, or `bin/sgnl-vault-sync`; see
+   "Shared passwords"), and only then do the company's shared
    passwords appear (until then the vault shows only their own). The
    link expires after **5 days**; if it did (or the email never came),
    the admin resends it: Admin Console → Members → ⋮ → "Resend
@@ -316,11 +317,33 @@ collections they see is config, not clicks:
   finish-invite, group changes, disable and enable, so a new person is
   invited automatically; they accept the invite email once, and the next
   sync confirms them.
-- When the sync runs: on every people change (through `bin/sgnl-id`),
-  plus once by hand after someone accepts their invite (Vaultwarden
-  doesn't tell us). No timer: confirming needs an owner's unlocked vault,
-  which no unattended job has. Changes made with the server's own CLI
-  bypass `bin/sgnl-id`: run `bin/sgnl-vault-sync` afterwards.
+- When the sync runs: on every people change (the AI admin tools, or
+  `bin/sgnl-id`), plus once by hand after someone accepts their invite
+  (Vaultwarden doesn't tell us). Changes made with the server's own CLI
+  bypass both: run `bin/sgnl-vault-sync` afterwards.
+- **Two steps stay manual, by an owner** (decided 2026-12-06; may be
+  revisited):
+  1. **Confirming a new member** after they accepted their invite: once
+     per new colleague, about a minute. Either the web vault
+     (organisation → Members → Confirm) or, after unlocking,
+     `bin/sgnl-vault-sync`. Until then the new person has everything
+     else (mail, files, calendar, Forgejo, their own vault) but sees no
+     shared passwords. Nobody else is affected.
+  2. **Collections and which groups see them** (`org.yaml`, applied by
+     `bin/sgnl-vault-sync`). Only when a collection or a group is added;
+     a person added to an existing group gets its collections without
+     any step.
+
+  Why: confirming hands the person a copy of the organisation key, and
+  collection names are encrypted with it. Only an unlocked owner vault
+  has that key, and whatever holds it can open every shared password.
+  So neither the AI gateway (it holds only the organisation API key,
+  which can import members and groups and nothing else) nor an
+  unattended timer does it. Automating it would mean a "robot" owner
+  unlocked on the server; a break-in would then expose all shared
+  passwords instead of only encrypted copies. Everything after the
+  confirm is automatic: group changes move collection access, disable
+  and suspend revoke, enable restores.
   An expired invite: Admin Console → Members → ⋮ → "Resend invitation". Disabled people are revoked; owners are never
   touched.
 - Collections listed in `org.yaml` are created and their group access
