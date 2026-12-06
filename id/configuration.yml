@@ -146,9 +146,9 @@ identity_providers:
     # AI apps without a registered client identify themselves by the URL of
     # a document they publish. One rule per app host; each gets exactly what
     # the registered MCP clients get: the hosted gateway's /mcp only (no
-    # /admin/mcp), password + passkey, explicit consent. Whether an app may
-    # send or share is the gateway's SGNL_MCP_CONFIRM_CLIENTS (VS Code yes;
-    # opencode auto-accepts dialogs and pi has none: read and drafts only).
+    # /admin/mcp), password + passkey, explicit consent. An app may send or
+    # share only if it can show the gateway's confirmation dialog (pi
+    # can't: read and drafts only).
     client_id_metadata_documents:
       enabled: true
       rules:

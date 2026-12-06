@@ -448,9 +448,9 @@ bin/sgnl-deploy mcp
   most (lifespan `mcp_login`), then password + passkey again. Exchanged
   tokens: 5 minutes.
 - Settings (`config/deploy.mcp.yml`): `SGNL_MCP_ALLOW_GROUPS` (who may
-  use it: `sgnl_users`) and `SGNL_MCP_CONFIRM_CLIENTS` (the AI apps
-  that may send mail or invitations, share files or save into shared spaces after a confirmation
-  dialog: Claude Code, claude.ai and Codex; `SECURITY.md` §6e).
+  use it: `sgnl_users`). Any AI app that can show the confirmation dialog
+  may send mail or invitations, share files or save into shared spaces
+  after the person's yes; no list of trusted apps (`SECURITY.md` §6e).
 - One container; its only state is the audit trail (volume `sgnl_mcp_audit`, SQLite at `/data/audit.db`, created once with `docker volume create sgnl_mcp_audit` and owned by uid 65532), in the nightly backup. A deploy drops open MCP
   sessions and any open confirmation dialog; clients reconnect by
   themselves. The proxy doesn't buffer and waits up to 900 s for a
