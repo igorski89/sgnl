@@ -133,6 +133,16 @@ gateway's newsletter tools act as. Disabling her login, or taking her out
 of `sgnl_users`, disables it (never deleted); `bin/sgnl-id` runs it on
 every group change, disable and enable. Skip with `SGNL_NO_LISTMONK_SYNC=1`.
 
+**From an AI app (the main way since 2026-12-06):** the admin tools do the
+same after every people or group change (`admin_finish_invite`, group
+add/remove, disable/enable, suspend/resume): newsletter accounts and the
+password vault's members and groups follow the login server. Those
+automatic runs only add, invite and block, never remove; `admin_sync`
+shows what's out of step (a dry run) and, after you confirm the whole
+list by typing `sgnl_users`, also removes. Still by hand in the vault, by
+an owner: confirming people who accepted their invite, and collections
+and their group access (the organisation key the gateway holds can't).
+
 **SaaS with SSO (Stripe):** if she needs one, invite her there with her
 company address (anna@example.com) and pick her role in that service:
 Stripe → Settings → Team and security → Team. Roles stay in Stripe;
@@ -344,9 +354,17 @@ Three levels, each building on the one before:
 |---|---|---|---|
 | For | sabbatical, suspected compromise, investigation | the person leaves, their work stays | final removal after a retention period |
 | Reversible | fully (`--resume`) | partly | no |
-| Script | `bin/sgnl-user-suspend` | (to build, see TODO; manual steps below) | (to build) |
+| How | AI app on the admin connection: `admin_suspend` / `admin_resume` (backup: `bin/sgnl-user-suspend`) | (to build, see TODO; manual steps below) | (to build) |
 
-### Suspend (`bin/sgnl-user-suspend`)
+### Suspend (`admin_suspend`)
+
+Ask an AI app on the admin connection ("suspend anna"): `admin_suspend`
+shows each system's state and what changes, and you type the username to
+confirm; `admin_resume` gives it back (a plain yes); `admin_offboarding`
+shows the state. Every step is read back and marked ✓ or ✗; running it
+again finishes what's left. It refuses yourself and the first admin, and
+on the mail server it only switches plain users: an administrator's mail
+login needs the script. The script does the same from the operator's Mac:
 
 ```bash
 bin/sgnl-user-suspend anna            # cut off access, keep everything

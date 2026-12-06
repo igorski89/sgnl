@@ -8,7 +8,7 @@ image: sgnl-stalwart-dev
 builder:
   arch: arm64
   args:
-    STALWART_IMAGE: localhost:5555/stalwart-sgnl:v1.2.3-sgnl.1-arm64
+    STALWART_IMAGE: localhost:5555/stalwart-sgnl:v1.2.3-sgnl.2-arm64
 # The VM's SSH via Lima's localhost forward (~/.sgnl-dev/ssh_config).
 ssh:
   user: root

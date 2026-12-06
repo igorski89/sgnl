@@ -33,8 +33,13 @@ if [[ ${1:-} == --write ]]; then
 fi
 READ='"authenticate":true,"sysAccountGet":true,"sysAccountQuery":true,"sysDomainGet":true,"sysDomainQuery":true,"sysQueuedMessageGet":true,"sysQueuedMessageQuery":true'
 # The server's public address, plus Docker's private ranges (the gateway
-# container reaches mail.<apps> through kamal-proxy on the same host).
-IPS="{\"$SGNL_HOST/32\":true,\"172.16.0.0/12\":true}"
+# container reaches mail.<apps> through kamal-proxy on the same host). A dev
+# VM's SGNL_HOST is a name, not an address: then only the Docker ranges.
+if [[ $SGNL_HOST =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  IPS="{\"$SGNL_HOST/32\":true,\"172.16.0.0/12\":true}"
+else
+  IPS='{"172.16.0.0/12":true}'
+fi
 EXPIRES=$(date -u -v+1y +%Y-%m-%dT00:00:00Z 2>/dev/null || date -u -d '+1 year' +%Y-%m-%dT00:00:00Z)
 
 as_admin() { STALWART_USER=$ADMIN stalwart-cli "$@"; }

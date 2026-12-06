@@ -2,20 +2,22 @@
 # No app code here.
 #
 # Since 2026-11-26 the base is OUR Stalwart fork (github.com/igorski89/stalwart,
-# tag v1.2.3-sgnl.1 = upstream v1.2.3 + two changes: (1) a machine account with
+# tag v1.2.3-sgnl.2 = upstream v1.2.3 + three changes: (1) a machine account with
 # sysAccountUpdate may change a person's group memberships and quotas, or a
 # group's quotas, without holding all of that account's permissions; every
-# other change keeps upstream's full check; (2) such an account may create a PLAIN group (no permissions, roles, aliases); see FORK.md there). It is built
+# other change keeps upstream's full check; (2) such an account may create a
+# PLAIN group (no permissions, roles, aliases); (3) it may switch a plain
+# user's login off and back on (suspend/resume); see FORK.md there). It is built
 # from the fork's sgnl/Dockerfile with upstream's features (incl. the
 # enterprise code, whose licence forbids distributing modified builds), so
 # the image is PRIVATE: it lives only in Kamal's local registry
 # (localhost:5555), pushed there from the operator's machine:
-#   docker tag stalwart-sgnl:v1.2.3-sgnl.1 localhost:5555/stalwart-sgnl:v1.2.3-sgnl.1
-#   docker push localhost:5555/stalwart-sgnl:v1.2.3-sgnl.1
+#   docker tag stalwart-sgnl:v1.2.3-sgnl.2 localhost:5555/stalwart-sgnl:v1.2.3-sgnl.2
+#   docker push localhost:5555/stalwart-sgnl:v1.2.3-sgnl.2
 # Back to upstream: FROM stalwartlabs/stalwart:v1.2.3 (same data, no migration).
 # Not back to 1.1.x: 1.2 data isn't known to open in 1.1 (restore a backup instead).
 # Dev VMs on the Mac (config/deploy.stalwart.dev.yml) pass the arm64 build.
-ARG STALWART_IMAGE=localhost:5555/stalwart-sgnl:v1.2.3-sgnl.1
+ARG STALWART_IMAGE=localhost:5555/stalwart-sgnl:v1.2.3-sgnl.2
 FROM ${STALWART_IMAGE}
 # The web interface (/admin, /account) comes from the image, not from GitHub
 # at every start (stalwart/plan.ndjson: Application resourceUrl file://).

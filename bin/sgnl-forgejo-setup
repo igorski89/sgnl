@@ -5,6 +5,10 @@
 #   bin/sgnl-forgejo-setup auth   # the "authelia" login source (OIDC, Keycloak)
 #   bin/sgnl-forgejo-setup org    # org example + team Developers;
 #                                 # needs an admin who logged in once (alice)
+#   bin/sgnl-forgejo-setup mcp-admin  # the MCP gateway's own site admin
+#                                 # (sgnl-mcp-admin) and its token (scope
+#                                 # write:admin) -> secret forgejo-mcp-admin-token;
+#                                 # re-run to rotate (user made again)
 #
 # Roles come from groups in the OIDC groups claim, re-applied at every
 # login: admins -> Forgejo site admin, developers -> team Developers in
@@ -62,5 +66,24 @@ case ${1:-} in
     unset token
     echo "Delete the token \"$name\" in Forgejo: Settings -> Applications (the API can't delete tokens with a token)." ;;
 
-  *) sed -n '2,12p' "$0"; exit 1 ;;
+  mcp-admin)
+    # A local site admin only for the gateway's suspend/resume (it PATCHes
+    # prohibit_login): no OIDC link, a random password nobody keeps (so no
+    # web login), and one token with scope write:admin (Forgejo's narrowest
+    # for user admin). Not prohibit_login: that would refuse its token too.
+    U=sgnl-mcp-admin
+    # Re-run = rotate: the user owns nothing, so it is deleted and made again,
+    # which also ends every older token (this CLI can't list or delete them).
+    if fj forgejo admin user list --admin | awk 'NR>1{print $2}' | grep -qx "$U"; then
+      fj forgejo admin user delete --username "$U" >/dev/null; echo "user $U: deleted (old tokens end)"
+    fi
+    fj sh -c "'exec forgejo admin user create --username $U --email $U@noreply.$SGNL_DOMAIN --admin \
+      --random-password --must-change-password=false'" >/dev/null
+    echo "user $U: created (site admin, random password not kept)"
+    # The token goes straight into the secret store over stdin, never printed.
+    fj forgejo admin user generate-access-token --username "$U" --token-name sgnl-mcp \
+      --scopes write:admin --raw | tr -d '\r\n' | "$(dirname "$0")/sgnl-secret" --set forgejo-mcp-admin-token
+    echo "token (write:admin): stored as forgejo-mcp-admin-token; redeploy the MCP gateway to use it" ;;
+
+  *) sed -n '2,16p' "$0"; exit 1 ;;
 esac

@@ -1,4 +1,4 @@
-<% require "dotenv"; Dotenv.load(File.join(ENV.fetch("SGNL_INSTANCE_DIR") { abort "sgnl: which instance? Run Kamal through bin/sgnl-env --instance <name> (or bin/sgnl-deploy, bin/sgnl-dev kamal)" }, "sgnl.env")) %>
+<% require "dotenv"; require "yaml"; Dotenv.load(File.join(ENV.fetch("SGNL_INSTANCE_DIR") { abort "sgnl: which instance? Run Kamal through bin/sgnl-env --instance <name> (or bin/sgnl-deploy, bin/sgnl-dev kamal)" }, "sgnl.env")) %>
 # MCP gateway (sgnl-mcp): one MCP endpoint over SGNL's apps for AI clients
 # (Claude, Codex) at https://mcp.<apps>/mcp. People log in with their SGNL
 # account (login server clients sgnl-mcp-claude-code etc.); the gateway trades
@@ -56,6 +56,14 @@ env:
     # lets this read-only machine account update exactly those fields. Key:
     # bin/stalwart-mcp-api-key --write; remove it to switch changes off.
     - SGNL_MCP_STALWART_WRITE_API_KEY
+    # Suspend/resume (v0.1.40+): the gateway's own Forgejo site admin
+    # sgnl-mcp-admin, one token of scope write:admin (bin/sgnl-forgejo-setup
+    # mcp-admin; re-run to rotate). Used only to set prohibit_login.
+    - SGNL_MCP_FORGEJO_TOKEN
+    # Password manager members and groups (v0.1.41+): the organisation API key
+    # (it can only import members and groups; it can't read any vault item).
+    - SGNL_MCP_VAULT_ORG_CLIENT_ID
+    - SGNL_MCP_VAULT_ORG_CLIENT_SECRET
   clear:
     SGNL_MCP_LABEL: "SGNL - <%= ENV.fetch("SGNL_DOMAIN") %>"
     # The instance name the bin/sgnl-* tools take (--instance), for commands the
@@ -69,6 +77,15 @@ env:
     SGNL_MCP_ISSUER: "https://id.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>/realms/<%= ENV.fetch("SGNL_REALM") %>"
     SGNL_MCP_JMAP_URL: "https://mail.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>/jmap/session"
     SGNL_MCP_OPENCLOUD_URL: "https://drive.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>"
+    SGNL_MCP_FORGEJO_URL: "https://git.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>"
+    # admin_suspend refuses the instance's first admin (as bin/sgnl-user-suspend did).
+    SGNL_MCP_FIRST_ADMIN: "<%= ENV.fetch("SGNL_ADMIN_USER") %>"
+    # The vault's groups and exclusions, read from the instance's
+    # vaultwarden/org.yaml (the same file bin/sgnl-vault-sync uses).
+<% org = YAML.load_file(File.join(ENV.fetch("SGNL_INSTANCE_DIR"), "vaultwarden", "org.yaml")) %>
+    SGNL_MCP_VAULT_URL: "https://vault.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>"
+    SGNL_MCP_VAULT_GROUPS: "<%= org.fetch("groups").map { |k, v| "#{k}=#{v}" }.join(",") %>"
+    SGNL_MCP_VAULT_EXCLUDE: "<%= Array(org["exclude"]).join(",") %>"
     SGNL_MCP_TZ: <%= ENV.fetch("SGNL_TZ") %>
     SGNL_MCP_INTERNAL_DOMAINS: <%= ENV.fetch("SGNL_DOMAIN") %>
     # Everyone with an SGNL account (2026-11-25); turning someone off
