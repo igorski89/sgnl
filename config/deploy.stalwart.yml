@@ -78,3 +78,6 @@ env:
     - STALWART_RECOVERY_ADMIN
   clear:
     STALWART_PUBLIC_URL: "https://mail.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>"
+    # ONE boot after the 1.2 upgrade (upstream's upgrade note): adds the new
+    # 1.2 permissions to the default roles (additive). Removed again after.
+    STALWART_UPDATE_ROLE_PERMISSIONS: "true"
