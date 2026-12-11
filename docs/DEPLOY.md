@@ -299,7 +299,7 @@ arm64) after an upgrade test from the previous release;
 `bin/sgnl-deploy listmonk` (stop-first: a few seconds down). The database is one SQLite file in the volume `sgnl_listmonk_data`.
 
 Stalwart runs our fork, github.com/igorski89/stalwart (tag
-`v1.2.3-sgnl.2`): upstream plus three small changes that let the MCP
+`v1.2.4-sgnl.1`): upstream plus three small changes that let the MCP
 gateway's machine account change group memberships and quotas, create
 plain groups, and switch a plain user's login off and on (FORK.md there). Its image includes upstream's
 enterprise code, whose licence forbids distributing modified builds, so it
@@ -307,20 +307,27 @@ is **never published**: build it on the operator's machine and push it
 only to Kamal's local registry.
 
 ```bash
-git -C ../stalwart checkout v1.2.3-sgnl.2
+git -C ../stalwart checkout v1.2.4-sgnl.1
 docker buildx build -f ../stalwart/sgnl/Dockerfile --target gnu --load \
   --build-arg TARGET=x86_64-unknown-linux-gnu \
-  -t stalwart-sgnl:v1.2.3-sgnl.2 ../stalwart   # native Rust + zig cross-compile; 30-60 min the first time
-docker tag stalwart-sgnl:v1.2.3-sgnl.2 localhost:5555/stalwart-sgnl:v1.2.3-sgnl.2
-docker push localhost:5555/stalwart-sgnl:v1.2.3-sgnl.2   # the registry runs while Kamal is up
+  -t stalwart-sgnl:v1.2.4-sgnl.1 ../stalwart   # native Rust + zig cross-compile; 30-60 min the first time
+docker tag stalwart-sgnl:v1.2.4-sgnl.1 localhost:5555/stalwart-sgnl:v1.2.4-sgnl.1
+docker push localhost:5555/stalwart-sgnl:v1.2.4-sgnl.1   # the registry runs while Kamal is up
 bin/sgnl-deploy stalwart                                  # stop-first
 ```
 
 `docker/stalwart/Dockerfile` is a `FROM` of that tag. After a laptop loss
 the image is gone: rebuild it as above, or fall back to
-`FROM stalwartlabs/stalwart:v1.2.3` (same data; only the gateway's mail
+`FROM stalwartlabs/stalwart:v1.2.4` (same data; only the gateway's mail
 admin changes stop working). On a Stalwart upgrade, rebase the fork first
-(its FORK.md) and rerun its probe.
+(its FORK.md) and rerun its probe. Going back from 1.2.4 to
+`v1.2.3-sgnl.2` needs no restore (tested on a dev VM, 2026-12-12).
+After the upgrade to 1.2.4, the default admin role ("System
+Administrator") needs upstream's 7 new permissions once (`sysBrandingGet`,
+`sysBrandingUpdate`, `sysMessagingGateway{Get,Create,Update,Destroy,Query}`):
+added as the recovery admin with stalwart-cli (done on prod 2026-12-12), or
+by starting once with `STALWART_UPDATE_ROLE_PERMISSIONS=true`, which adds
+exactly these and nothing to the user role.
 
 DNS: `listmonk.sgnl` (DNS.md). Login: straight to the login server (our fork's
 `auto_login`, set by bin/sgnl-listmonk-setup), matched by email to an
