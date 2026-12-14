@@ -7,6 +7,7 @@
 # (rendered and uploaded by .kamal/hooks/pre-app-boot, mounted ro).
 # Placeholders (SGNL_*) come from instances/<name>/sgnl.env. An instance adds its own
 # sections in $SGNL_INSTANCE_DIR/dashy/extra-sections.yml (appended).
+# A tile marked "# @app <app>" is left out if the instance doesn't run that app.
 pageInfo:
   title: Secrétariat Général
   description: {{SGNL_ORG_NAME}} workspace
@@ -43,42 +44,42 @@ sections:
     displayData:
       cols: 2
     items:
-      - title: Mail
+      - title: Mail   # @app bulwark
         description: Webmail (your address and shared mailboxes like admin@)
         url: https://inbox.{{SGNL_APPS_DOMAIN}}
         icon: fas fa-envelope
         statusCheckUrl: https://inbox.{{SGNL_APPS_DOMAIN}}/api/health
         displayData:
           showForGroups: [sgnl_users]
-      - title: Files
+      - title: Files   # @app opencloud
         description: OpenCloud, live editing with Collabora
         url: https://drive.{{SGNL_APPS_DOMAIN}}
         icon: fas fa-folder-open
         statusCheckUrl: https://drive.{{SGNL_APPS_DOMAIN}}/status.php
         displayData:
           showForGroups: [sgnl_users]
-      - title: Passwords
+      - title: Passwords   # @app vaultwarden
         description: Vaultwarden (Bitwarden apps)
         url: https://vault.{{SGNL_APPS_DOMAIN}}
         icon: fas fa-key
         statusCheckUrl: https://vault.{{SGNL_APPS_DOMAIN}}/alive
         displayData:
           showForGroups: [sgnl_users]
-      - title: Git
+      - title: Git   # @app forgejo
         description: Forgejo, org {{SGNL_ORG_SLUG}}
         url: https://git.{{SGNL_APPS_DOMAIN}}
         icon: fas fa-code-branch
         statusCheckUrl: https://git.{{SGNL_APPS_DOMAIN}}/api/healthz
         displayData:
           showForGroups: [forgejo_users]
-      - title: Campaigns
+      - title: Campaigns   # @app listmonk
         description: listmonk, mailing lists and campaigns
         url: https://listmonk.{{SGNL_APPS_DOMAIN}}/admin
         icon: fas fa-paper-plane
         statusCheckUrl: https://listmonk.{{SGNL_APPS_DOMAIN}}/health
         displayData:
           showForGroups: [admins]
-      - title: Monitoring
+      - title: Monitoring   # @app monitoring
         description: Grafana, host and containers
         url: https://monitor.{{SGNL_APPS_DOMAIN}}
         icon: fas fa-chart-line
@@ -94,13 +95,13 @@ sections:
         description: Your SGNL account
         url: https://id.{{SGNL_APPS_DOMAIN}}/realms/{{SGNL_REALM}}/settings
         icon: fas fa-fingerprint
-      - title: Mail app passwords
+      - title: Mail app passwords   # @app stalwart
         description: One per device for iOS/macOS Mail, Thunderbird
         url: https://mail.{{SGNL_APPS_DOMAIN}}/account
         icon: fas fa-mobile-alt
         displayData:
           showForGroups: [sgnl_users]
-      - title: Git access tokens
+      - title: Git access tokens   # @app forgejo
         description: For git over HTTPS (use as the password)
         url: https://git.{{SGNL_APPS_DOMAIN}}/user/settings/applications
         icon: fas fa-terminal
@@ -110,19 +111,19 @@ sections:
   - name: Getting started
     icon: fas fa-rocket
     items:
-      - title: "Mail apps: IMAP 993 / SMTP 465"
+      - title: "Mail apps: IMAP 993 / SMTP 465"   # @app stalwart
         description: "Server mail.{{SGNL_APPS_DOMAIN}}, user = your email, password = an app password"
         url: https://mail.{{SGNL_APPS_DOMAIN}}/account
         icon: fas fa-inbox
         displayData:
           showForGroups: [sgnl_users]
-      - title: "Bitwarden apps & extensions"
+      - title: "Bitwarden apps & extensions"   # @app vaultwarden
         description: "Self-hosted, server https://vault.{{SGNL_APPS_DOMAIN}}, then single sign-on"
         url: https://bitwarden.com/download/
         icon: fas fa-download
         displayData:
           showForGroups: [sgnl_users]
-      - title: "OpenCloud apps"
+      - title: "OpenCloud apps"   # @app opencloud
         description: "iOS / Android / desktop, server https://drive.{{SGNL_APPS_DOMAIN}}"
         url: https://opencloud.eu/en/download
         icon: fas fa-cloud-download-alt
@@ -134,18 +135,18 @@ sections:
     displayData:
       showForGroups: [admins]
     items:
-      - title: Stalwart admin
+      - title: Stalwart admin   # @app stalwart
         description: Mail server
         url: https://mail.{{SGNL_APPS_DOMAIN}}/admin
         icon: fas fa-server
         statusCheckUrl: https://mail.{{SGNL_APPS_DOMAIN}}/healthz/live
-      - title: Forgejo site admin
+      - title: Forgejo site admin   # @app forgejo
         url: https://git.{{SGNL_APPS_DOMAIN}}/-/admin
         icon: fas fa-cogs
-      - title: OpenCloud admin
+      - title: OpenCloud admin   # @app opencloud
         url: https://drive.{{SGNL_APPS_DOMAIN}}/admin-settings
         icon: fas fa-sliders-h
-      - title: Collabora (office.sgnl)
+      - title: Collabora (office.sgnl)   # @app collabora
         description: Document server, no UI
         url: https://office.{{SGNL_APPS_DOMAIN}}/hosting/discovery
         icon: fas fa-file-word

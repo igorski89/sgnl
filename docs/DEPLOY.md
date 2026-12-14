@@ -7,7 +7,11 @@
 > through `bin/sgnl-env --instance <name> kamal ...` or `bin/sgnl-deploy`.
 > Dev environments: `bin/sgnl-dev ...` (always `dev`).
 
-Go in this order (for a rebuild, or a new instance); later steps assume
+**A new instance: `INSTALL.md`.** Its `bin/sgnl-install` does the first
+set-up of each app; this file is the detail behind it, and one real
+installation's history ("done", dates and "already exists" are that one's).
+
+The order (for a rebuild, or by hand); later steps assume
 earlier ones exist. `SECURITY.md` explains why things
 are set up the way they are.
 
@@ -65,9 +69,9 @@ deploy` still works for anything special.
 - [x] SES production access in eu-central-1 (granted before this
       project; 50k/day, checked 2026-10-08).
 - [ ] Cloudflare API token per `DNS.md` → Vaultwarden `example-sgnl-cloudflare-api-token`.
-- [ ] Create each secret once: the commented `bin/sgnl-secret --set`
-      lines in `.kamal/secrets` (incl. the login server's loops: its own
-      secrets, its signing key, the app client secrets). The file itself
+- [ ] Create each secret once: `bin/sgnl-secret --generate` makes the
+      internal ones and lists what a person must bring (by hand: the
+      commented `--set` lines in `.kamal/secrets`). The file itself
       holds names only and is tracked.
 - [ ] `stalwart-cli` ≥ 2.0 on your PATH (Stalwart 1.x)
       (`brew install stalwartlabs/tap/stalwart-cli`, or the release
@@ -464,7 +468,7 @@ bin/sgnl-deploy mcp
   themselves. The proxy doesn't buffer and waits up to 900 s for a
   response, since a send dialog may wait 10 minutes for the person.
 - Health: `/health` (liveness only: it doesn't check the apps). Alert
-  `McpGatewayDown` (`monitoring/vmalert/rules/containers.yml`) when the
+  `McpGatewayDown` (`monitoring/vmalert/rules/containers.yml.erb`) when the
   container is missing for 5 minutes.
 
 **Adding a person**: nothing beyond `sgnl_users`, which everyone gets at

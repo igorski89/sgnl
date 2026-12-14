@@ -40,6 +40,22 @@ jobs:
           bin/sgnl-config-dump --instance example /tmp/out
           ls /tmp/out | wc -l
           ! grep -rl '{{SGNL_' /tmp/out
+      - name: A new instance renders, with few apps and with all
+        run: |
+          make() { bin/sgnl-init "$1" --org "Acme Ltd" --domain acme.com --host 203.0.113.20 --admin anna --admin-name "Anna Example" \
+            --alert-email anna@personal.example --smtp-host smtp.acme.com --apps "$2"; }
+          make few "passwords files home ai"
+          make all "passwords files home ai git monitoring mail newsletters"
+          for i in few all; do
+            bin/sgnl-config-dump --instance $i /tmp/$i
+            if grep -rl '{{SGNL_' /tmp/$i; then exit 1; fi
+          done
+          if grep -E 'JMAP|FORGEJO|NEWSLETTER|GRAFANA|STALWART' /tmp/few/mcp.config.yml; then exit 1; fi
+          if grep -E 'inbox\.|git\.|monitor\.' /tmp/few/dashy.accessory.*conf.yml; then exit 1; fi
+          grep -q JMAP /tmp/all/mcp.config.yml
+          rm -rf instances/few instances/all
+      - name: Uploads work with GNU tar
+        run: bash -c 'set -- --instance example; source lib/instance.sh; tar "${SGNL_TAR_FLAGS[@]}" -cf /dev/null README.md'
       - name: Vector tests
         run: bin/sgnl-vector-test --instance example
       - name: gitleaks

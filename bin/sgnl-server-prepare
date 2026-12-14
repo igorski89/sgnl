@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Prepares a new, empty server for an instance: updates, Docker, firewall
+# (host/prepare.sh), then SSH by key only and no other open ports
+# (host/harden.sh). Idempotent. Changes nothing on a server that already runs
+# other containers, unless told to (--shared: you know what else is on it).
+#
+#   bin/sgnl-server-prepare --instance <name> --check    # look only
+#   bin/sgnl-server-prepare --instance <name>
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source lib/instance.sh
+HOST=root@$SGNL_HOST
+[[ ${SGNL_ENV:-} != dev ]] || { echo "sgnl-server-prepare: a dev VM is prepared by bin/sgnl-dev up" >&2; exit 1; }
+
+ssh -o ConnectTimeout=10 "$HOST" true || { echo "sgnl-server-prepare: no SSH login as $HOST with a key" >&2; exit 1; }
+ssh "$HOST" 'set -e; . /etc/os-release
+  echo "$PRETTY_NAME, $(uname -m), $(nproc) CPUs, $(free -g | awk "/^Mem/{print \$2}") GB memory, $(df -h --output=avail / | tail -1 | tr -d " ") free"
+  [ "$(free -m | awk "/^Mem/{print \$2}")" -ge 7000 ] || { echo "too little memory: 8 GB at least, 16 GB recommended" >&2; exit 1; }
+  [ "$(df -m --output=avail / | tail -1)" -ge 30000 ] || echo "WARNING: less than 30 GB free"'
+case $(ssh "$HOST" uname -m) in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) arch=unknown ;; esac
+[[ $arch == "${SGNL_ARCH:-amd64}" ]] || { echo "sgnl-server-prepare: its processor is $arch, sgnl.env says SGNL_ARCH=${SGNL_ARCH:-amd64}: correct that line" >&2; exit 1; }
+others=$(ssh "$HOST" 'command -v docker >/dev/null && docker ps --format "{{.Names}}" || true' | grep -vE '^(sgnl-|kamal-proxy$)' || true)
+if [[ -n $others && ${1:-} != --shared ]]; then
+  echo "sgnl-server-prepare: other containers run there: $(tr '\n' ' ' <<<"$others")" >&2
+  echo "Their published ports would be closed. Nothing changed (--shared to go on anyway)." >&2; exit 1
+fi
+[[ ${1:-} != --check ]] || { echo "ok: nothing changed (--check)"; exit 0; }
+
+ports="80 443"; has_app stalwart && ports+=" 465 993"
+ssh "$HOST" "bash -s -- $ports" < host/prepare.sh || { echo "sgnl-server-prepare: FAILED at the last step named above; the server isn't ready" >&2; exit 1; }
+echo "== SSH by key only; Docker's published ports: $ports"
+ssh "$HOST" "SGNL_PORTS='$ports' bash -s -- --apply" < host/harden.sh || { echo "sgnl-server-prepare: FAILED: host/harden.sh" >&2; exit 1; }
+ssh -o ControlPath=none -o ConnectTimeout=10 "$HOST" true && echo "ok: server ready, SSH login still works"

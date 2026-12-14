@@ -8,6 +8,8 @@
 # drops open MCP sessions and confirmation dialogs (clients reconnect).
 #
 #   bin/sgnl-deploy mcp
+# Only the apps this instance runs (SGNL_APPS in its sgnl.env) are set below.
+<% apps = ENV.fetch("SGNL_APPS").split %>
 service: sgnl-mcp
 image: sgnl-mcp
 servers:
@@ -38,7 +40,7 @@ registry:
   server: localhost:5555
 retain_containers: 2
 builder:
-  arch: amd64
+  arch: <%= ENV.fetch("SGNL_ARCH", "amd64") %>
   dockerfile: docker/mcp/Dockerfile
   context: docker/mcp
 env:
@@ -46,6 +48,7 @@ env:
     - SGNL_MCP_CLIENT_SECRET
     - SGNL_MCP_ADMIN_CLIENT_SECRET
     - SGNL_MCP_ADMIN_WRITE_CLIENT_SECRET
+<% if apps.include?("stalwart") %>
     # Mail admin tools, READ-ONLY (2026-11-26): API key of the mail server's
     # machine account mcp-gateway (bin/stalwart-mcp-api-key; works only from
     # the server, expires after a year).
@@ -56,47 +59,68 @@ env:
     # lets this read-only machine account update exactly those fields. Key:
     # bin/stalwart-mcp-api-key --write; remove it to switch changes off.
     - SGNL_MCP_STALWART_WRITE_API_KEY
+<% end %>
+<% if apps.include?("forgejo") %>
     # Suspend/resume (v0.1.40+): the gateway's own Forgejo site admin
     # sgnl-mcp-admin, one token of scope write:admin (bin/sgnl-forgejo-setup
     # mcp-admin; re-run to rotate). Used only to set prohibit_login.
     - SGNL_MCP_FORGEJO_TOKEN
+<% end %>
+<% if apps.include?("vaultwarden") %>
     # Password manager members and groups (v0.1.41+): the organisation API key
     # (it can only import members and groups; it can't read any vault item).
     - SGNL_MCP_VAULT_ORG_CLIENT_ID
     - SGNL_MCP_VAULT_ORG_CLIENT_SECRET
+<% end %>
   clear:
     SGNL_MCP_LABEL: "SGNL - <%= ENV.fetch("SGNL_DOMAIN") %>"
     # The instance name the bin/sgnl-* tools take (--instance), for commands the
     # admin tools suggest (v0.1.34+; older versions ignore it).
     SGNL_MCP_INSTANCE: "<%= ENV.fetch("SGNL_ORG_SLUG") %>"
+<% if apps.include?("listmonk") %>
     # Newsletter tools (listmonk, v0.1.35+): the person's token exchanged for
     # audience listmonk; listmonk accepts it as that person. Undo: remove both.
     SGNL_MCP_NEWSLETTER_URL: "http://sgnl-listmonk:9000"
     SGNL_MCP_NEWSLETTER_AUDIENCE: "listmonk"
+<% end %>
     SGNL_MCP_PUBLIC_URL: "https://mcp.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>/mcp"
     SGNL_MCP_ISSUER: "https://id.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>/realms/<%= ENV.fetch("SGNL_REALM") %>"
+<% if apps.include?("stalwart") %>
     SGNL_MCP_JMAP_URL: "https://mail.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>/jmap/session"
+<% end %>
+<% if apps.include?("opencloud") %>
     SGNL_MCP_OPENCLOUD_URL: "https://drive.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>"
+<% end %>
+<% if apps.include?("forgejo") %>
     SGNL_MCP_FORGEJO_URL: "https://git.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>"
+<% end %>
     # admin_suspend refuses the instance's first admin (as bin/sgnl-user-suspend did).
     SGNL_MCP_FIRST_ADMIN: "<%= ENV.fetch("SGNL_ADMIN_USER") %>"
+<% if apps.include?("vaultwarden") %>
     # The vault's groups and exclusions, read from the instance's
     # vaultwarden/org.yaml (the same file bin/sgnl-vault-sync uses).
 <% org = YAML.load_file(File.join(ENV.fetch("SGNL_INSTANCE_DIR"), "vaultwarden", "org.yaml")) %>
     SGNL_MCP_VAULT_URL: "https://vault.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>"
     SGNL_MCP_VAULT_GROUPS: "<%= org.fetch("groups").map { |k, v| "#{k}=#{v}" }.join(",") %>"
     SGNL_MCP_VAULT_EXCLUDE: "<%= Array(org["exclude"]).join(",") %>"
+<% end %>
     SGNL_MCP_TZ: <%= ENV.fetch("SGNL_TZ") %>
     SGNL_MCP_INTERNAL_DOMAINS: <%= ENV.fetch("SGNL_DOMAIN") %>
     # Everyone with an SGNL account (2026-11-25); turning someone off
     # = disabling their account.
     SGNL_MCP_ALLOW_GROUPS: sgnl_users
+<% if apps.include?("stalwart") %>
     SGNL_MCP_MAIL_AUDIENCE: stalwart-webui
+<% end %>
+<% if apps.include?("opencloud") %>
     SGNL_MCP_FILES_AUDIENCE: opencloud
+<% end %>
     SGNL_MCP_SESSION_IDLE: 1h
+<% if apps.include?("stalwart") %>
     # Days the mail server keeps Trash before deleting (Stalwart DataRetention
     # expunge timer); the mail_trash confirmation names it (from v0.1.8).
     SGNL_MCP_TRASH_DAYS: "30"
+<% end %>
     # Audit trail (2026-11-26, instance docs PLAN-mcp-audit): admin calls in
     # full (changes fail closed), user calls as metadata (fail open);
     # retention admin 1 year, user 90 days.
@@ -105,17 +129,23 @@ env:
     SGNL_MCP_AUDIT_USER: meta
     SGNL_MCP_AUDIT_RETAIN_ADMIN: 365d
     SGNL_MCP_AUDIT_RETAIN_USER: 90d
+<% if apps.include?("stalwart") %>
     # Colleagues share free/busy with everyone by default (bin/sgnl-freebusy-sync),
     # so an empty availability means free.
     SGNL_MCP_FREEBUSY_SHARED: "1"
+<% end %>
+<% if apps.include?("opencloud") %>
     # Project spaces admin (OpenCloud, as the admin person; 2026-11-26).
     SGNL_MCP_ADMIN_SPACES: "1"
+<% end %>
     # Own account: my sessions, log me out everywhere (only ever the caller's
     # own username; uses the admin clients; 2026-11-26).
     SGNL_MCP_SELF_ACCOUNT: "1"
+<% if apps.include?("stalwart") %>
     # Creating new shared mailboxes (plain groups; needs the Stalwart fork
     # v1.1.1-sgnl.2 and sysAccountCreate on mcp-gateway; 2026-11-26).
     SGNL_MCP_MAIL_GROUP_CREATE: "1"
+<% end %>
     # Admin tools at /admin/mcp (M4): read-only admin API client; only the
     # group admins (current view) gets in.
     SGNL_MCP_ADMIN_CLIENT_ID: sgnl-mcp-admin
@@ -127,9 +157,12 @@ env:
     # Admin operations (read-only, 2026-11-26): alerts and metrics through
     # Grafana as the admin (token exchanged for aud grafana), certificate
     # expiry by a TLS handshake to each public host.
+<% if apps.include?("monitoring") %>
     SGNL_MCP_GRAFANA_URL: "https://monitor.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>"
     SGNL_MCP_GRAFANA_AUDIENCE: grafana
-    SGNL_MCP_CERT_HOSTS: "id.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>,mcp.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>,drive.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>,inbox.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>,office.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>,vault.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>,git.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>,home.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>,monitor.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>,listmonk.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>,mail.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>"
+<% end %>
+<% hosts = { "id" => "id", "mcp" => "mcp", "drive" => "opencloud", "inbox" => "bulwark", "office" => "collabora", "vault" => "vaultwarden", "git" => "forgejo", "home" => "dashy", "monitor" => "monitoring", "listmonk" => "listmonk", "mail" => "stalwart" } %>
+    SGNL_MCP_CERT_HOSTS: "<%= hosts.select { |_, a| apps.include?(a) }.keys.map { |h| "#{h}.#{ENV.fetch("SGNL_APPS_DOMAIN")}" }.join(",") %>"
     # Any AI app that says it can show the confirmation dialog (MCP
     # elicitation) may ask the person to confirm a send or share; apps
     # without it (e.g. pi) stay read and draft only. No list of trusted

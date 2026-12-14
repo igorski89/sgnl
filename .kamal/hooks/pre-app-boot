@@ -36,7 +36,7 @@ out=$(mktemp -d)
 trap 'rm -rf "${out:?}"' EXIT
 for f in "${files[@]}"; do
   bin/sgnl-render "$src/$f" > "$out/$f"
-  chmod "$(stat -f %Lp "$src/$f" 2>/dev/null || stat -c %a "$src/$f")" "$out/$f"   # macOS || Linux
+  chmod "$(stat -c %a "$src/$f" 2>/dev/null || stat -f %Lp "$src/$f")" "$out/$f"   # Linux || macOS (Linux's stat -f prints something else first)
 done
 
 # bin/sgnl-config-dump: print what would be uploaded, upload nothing.
@@ -49,7 +49,7 @@ dest=/opt/sgnl/$dest
 for host in ${KAMAL_HOSTS//,/ }; do
   echo "pre-app-boot: uploading ${#files[@]} file(s) to $host:$dest"
   # COPYFILE_DISABLE: no macOS ._ files. --no-same-owner: owned by root.
-  COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C "$out" -cf - "${files[@]}" |
+  COPYFILE_DISABLE=1 tar "${SGNL_TAR_FLAGS[@]}" -C "$out" -cf - "${files[@]}" |
     ssh "root@$host" "set -e; install -d -m $dir_mode $dest
       tar -xf - --no-same-owner -C $dest
       ${world_readable:+chmod -R a+rX $dest}"

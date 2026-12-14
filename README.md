@@ -78,29 +78,41 @@ shared space, you confirm it in a dialog. Mail goes in and out through Amazon SE
 stored safely even while the server is down. Every night the data
 goes, encrypted, to off-site storage.
 
-## Make it yours
+## Set it up with your AI assistant
 
-Everything that belongs to one company (its domain, server, people,
-start page) lives in a folder called `instances/<name>/`, kept in its own
-private repository. This repository holds everything else and names no
-real company. `instances/example/` is a complete example to start from.
+Give this page's link to an AI assistant that can run commands on your
+computer (Claude Code, Codex, ...) and say:
 
-```bash
-git clone https://github.com/igorski89/sgnl && cd sgnl
-cp -R instances/example instance    # then edit instances/<name>/sgnl.env
-```
+> Help me set up SGNL for my company: https://github.com/igorski89/sgnl
 
-Then read, in this order:
+It finds its instructions in [`AGENTS.md`](AGENTS.md) and
+[`docs/INSTALL.md`](docs/INSTALL.md), asks you a few questions, and guides you
+through the parts only you can do: ordering a server, the domain, a mail
+service, your passwords and passkey. You choose the apps; **your current mail
+(Google, Microsoft, ...) can stay where it is**, our own mail server is an
+optional last step.
 
-1. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): what runs and why it's built this way.
-2. [`docs/DEPLOY.md`](docs/DEPLOY.md): setting it up, step by step.
+You need: a server with 16 GB of memory (Ubuntu 24.04), a domain, a mail
+service that can send for it, some backup storage, and a Mac or Linux
+computer to install from. Passwords and keys go into an encrypted file on your computer,
+never into the chat.
+
+Everything that belongs to your company (domain, server, people) lives in
+`instances/<name>/`, its own private repository. This one names no real
+company.
+
+## The docs
+
+1. [`docs/INSTALL.md`](docs/INSTALL.md): setting it up, phase by phase.
+2. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): what runs and why it's built this way.
 3. [`docs/USERS.md`](docs/USERS.md): adding and removing people.
 4. [`docs/BACKUPS.md`](docs/BACKUPS.md) and [`docs/RECOVERY.md`](docs/RECOVERY.md): backups, and rebuilding after losing the server.
 5. [`docs/SECURITY.md`](docs/SECURITY.md): what each part exposes and how it's protected.
+6. [`docs/DEPLOY.md`](docs/DEPLOY.md): every app in detail, upgrades, gotchas.
 
 Fair warning: this is a working setup for a small team, not a
 one-click product. Expect to read the docs, or to have an agent read
-them for you.
+them for you. You run the server, so updates and backups are yours to keep up.
 
 ## License
 

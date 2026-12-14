@@ -16,6 +16,8 @@ insts=(); while IFS= read -r n; do [[ -n $n ]] && insts+=("$n"); done < <(python
 log="$root/.git/sgnl-bootstrap-push.log"
 (
   for inst in ${insts[@]+"${insts[@]}"}; do
+  # A new instance without backup storage yet (the example's placeholder): nothing to push to.
+  grep -q '^SGNL_R2_ENDPOINT=0123456789abcdef' "$root/instances/$inst/sgnl.env" && continue
   if out=$(cd "$root" && bin/sgnl-env --instance "$inst" bin/sgnl-bootstrap-push 2>&1); then
     echo "$(date '+%F %T') OK $inst: $out" >> "$log"
   else

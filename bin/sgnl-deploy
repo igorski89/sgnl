@@ -9,6 +9,7 @@
 #   bin/sgnl-deploy <app>               # e.g. bulwark, forgejo, stalwart
 #   bin/sgnl-deploy --stop-first <app>  # e.g. keycloak version bumps
 #   bin/sgnl-deploy --all               # every app config, least critical first
+# The first time an app is set up on a server: bin/sgnl-install (docs/INSTALL.md).
 #
 # <app> = the <app> in config/deploy.<app>.yml. Accessory-only configs
 # (vendor images: dashy, bulwark, collabora) reboot their
@@ -49,6 +50,7 @@ for line in sys.stdin:
 deploy_one() {
   local app=$1 cfg=config/deploy.$1.yml host path
   [[ -f $cfg ]] || { echo "no $cfg" >&2; return 1; }
+  has_app "$app" || { echo "$SGNL_INSTANCE doesn't run $app (SGNL_APPS in its sgnl.env)" >&2; return 1; }
   echo "==> $app ($(git rev-parse --short HEAD))"
   # Accessory-only configs (plain vendor images, e.g. dashy): restart the
   # accessories behind the proxy (the app; databases are left alone).
@@ -107,7 +109,7 @@ deploy_one() {
 }
 
 if [[ $1 == --all ]]; then
-  for app in "${ORDER[@]}"; do deploy_one "$app" || exit 1; done
+  for app in "${ORDER[@]}"; do has_app "$app" || continue; deploy_one "$app" || exit 1; done
 else
   deploy_one "$1"
 fi

@@ -7,7 +7,7 @@
 # What it does (docs/USERS.md has the whole flow, incl. the person's side):
 #   1. Adds the <user> mailbox to instances/<name>/stalwart/mailboxes.ndjson and applies the plan
 #      (the mailbox exists before their first login, so mail to them
-#      arrives from day one).
+#      arrives from day one). Skipped if the instance has no mail server.
 #   2. bin/sgnl-id invite: login server user <user>, email = the personal
 #      address, group sgnl_invited only; set-up email (password + passkey,
 #      valid 72 h) to that personal address.
@@ -28,6 +28,9 @@ PLAN=$SGNL_INSTANCE_DIR/stalwart/mailboxes.ndjson
 
 bin/sgnl-id list | cut -f1 | grep -qx "$user" && { echo "$user already exists in the login server" >&2; exit 1; }
 
+if ! has_app stalwart; then
+  echo "1/2 no mail server on this instance: $user@$DOMAIN must exist where the company's mail is"
+else
 echo "1/2 Stalwart mailbox"
 if grep -q "\"value\":{\"${user}\":" "$PLAN"; then
   echo "  already in $PLAN"
@@ -44,14 +47,19 @@ open(path, "w").write("\n".join(lines))
 PY
 fi
 bin/stalwart-apply | tail -1
+fi
 
 echo "2/2 login server invite"
-bin/sgnl-id invite "$user" "$name" "$personal"
+bin/sgnl-id invite "$user" "$name" "$personal" || {
+  if bin/sgnl-id show "$user" >/dev/null 2>&1; then
+    echo "The account exists, but the set-up mail didn't go out: check the mail service's login and that it may send to" >&2
+    echo "$personal. Then send it again: bin/sgnl-id --instance $SGNL_INSTANCE setup-email $user 72" >&2
+  fi; exit 1; }
 
 cat <<EOF
 
 Done: $user (mailbox $user@$DOMAIN). Tell them on another channel to expect
-an email from "Secrétariat Général" at $personal, and to say when they're
+an email from "$SGNL_ORG_NAME" at $personal, and to say when they're
 done. Then: bin/sgnl-id finish-invite $user [groups...]
-Commit $PLAN. Their first steps: docs/USERS.md "Onboarding - the person's side".
+$(has_app stalwart && echo "Commit $PLAN. ")Their first steps: docs/USERS.md "Onboarding - the person's side".
 EOF

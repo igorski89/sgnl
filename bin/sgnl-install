@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+# Sets an app up on a server for the first time: deploys it and does its one-time
+# configuration. The same steps for a real server and a dev VM (bin/sgnl-dev
+# bootstrap). Idempotent: run it again after a failure. Updating an app that
+# already runs: bin/sgnl-deploy.
+#
+#   bin/sgnl-install --instance <name> --list     # this instance's apps, in order, and which are up
+#   bin/sgnl-install --instance <name> <app>      # id first; then in the --list order
+#   bin/sgnl-install --instance <name> --all
+#
+# Apps: the instance's SGNL_APPS (sgnl.env). collabora comes with opencloud.
+# Each ends with a check that the app answers on its public address.
+# Kamal's full output: ~/.cache/sgnl/deploy/install-<app>-*.log (this computer only).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source lib/instance.sh
+DEV=""; [[ ${SGNL_ENV:-} != dev ]] || DEV=1
+# A dev instance only ever reaches a dev VM, through its SSH alias on this computer (as bin/sgnl-dev checks).
+if [[ -n $DEV && $(ssh -G "$SGNL_HOST" 2>/dev/null | awk '$1=="hostname"{print $2}') != 127.0.0.1 ]]; then
+  echo "sgnl-install: $SGNL_HOST is not a dev VM's alias (127.0.0.1): refusing a dev instance there" >&2; exit 1
+fi
+HOST=root@$SGNL_HOST
+LOGS=$HOME/.cache/sgnl/deploy
+die() { echo "sgnl-install: $*" >&2; exit 1; }
+[[ $(bin/sgnl-secret --store) != dummy ]] || die "refusing fake secrets (SGNL_SECRET_STORE=dummy)"
+# Every secret once, for all steps below (bin/sgnl-env); later ones are read from the store.
+[[ -n ${SGNL_INSTALL_ENV:-} ]] || SGNL_INSTALL_ENV=1 exec bin/sgnl-env "$0" "$@"
+
+ORDER=(id vaultwarden stalwart bulwark opencloud forgejo listmonk dashy monitoring mcp)
+on() { ssh -n "$HOST" "$@"; }
+running() { on "docker ps -q -f label=service=$1 ${2:+-f label=role=$2}" | sed -n 1p; }   # a container of a Kamal service
+K() { # kamal; what it says goes to the log, its end is shown if it fails
+  if bin/sgnl-env kamal "$@" ${DEV:+-d dev} </dev/null >>"$LOG" 2>&1; then return 0; fi
+  tail -25 "$LOG" | python3 -c '
+import os, sys
+vals = sorted({v for k, v in os.environ.items() if k.startswith("SGNL_SECRET_") and len(v) >= 8}, key=len, reverse=True)
+for line in sys.stdin:
+    for v in vals: line = line.replace(v, "[secret]")
+    sys.stdout.write("    " + line)' >&2
+  echo "  FAILED: kamal $* (log: $LOG)" >&2; return 1
+}
+deploy() { echo "  deploy"; K deploy -c "config/deploy.$1.yml"; }
+redeploy_stopped() { # apps that can't run two containers on one database
+  [[ -z $(running "sgnl-$1" web) ]] || { echo "  stop the running one"; K app stop -c "config/deploy.$1.yml"; }
+  deploy "$1"
+}
+accessory() { # <config> <accessory> <service label>
+  [[ -z $(running "$3") ]] || { echo "  $2: running"; return 0; }
+  echo "  start $2"
+  # A stopped or half-made one from an earlier try would block the name.
+  on "docker rm -f $3 >/dev/null 2>&1 || true"
+  K accessory boot "$2" -c "config/deploy.$1.yml"
+}
+has_secret() { [[ -n $(env -u "SGNL_SECRET_$(tr 'a-z-' 'A-Z_' <<<"$1")" bin/sgnl-secret "$1" 2>/dev/null) ]]; }
+needs() { # <secret>...: stop early, with what to do
+  local s; for s in "$@"; do has_secret "$s" || { echo "sgnl-install: missing secret $s. Still needed:" >&2; bin/sgnl-secret --missing >&2; exit 1; }; done
+}
+check() { # <url>: the app answers, with a valid certificate (the first one takes a moment)
+  local code="" i
+  for i in $(seq 1 30); do
+    code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$1") || true
+    [[ $code =~ ^[23] ]] && { echo "  ok: $1 -> $code"; return 0; }
+    sleep 4
+  done
+  echo "  CHECK FAILED: $1 -> ${code:-no answer}" >&2
+  curl -s -S -o /dev/null -m 10 "$1" 2>&1 | sed 's/^/    /' >&2 || true
+  echo "    DNS here: $(python3 -c 'import socket,sys; print(socket.gethostbyname(sys.argv[1]))' "$(cut -d/ -f3 <<<"$1")" 2>&1 | tail -1) (the server is $SGNL_HOST)" >&2
+  return 1
+}
+A=$SGNL_APPS_DOMAIN R=$SGNL_REALM
+
+install_id() {
+  needs ses-smtp-username ses-smtp-password id-session-secret id-oidc-jwk-b64
+  [[ -n $(on 'docker ps -q -f name=^kamal-proxy$') ]] || { echo "  start kamal-proxy"; K proxy boot -c config/deploy.id.yml; }
+  deploy id
+  bin/sgnl-root-placeholder sgnl-id-root id | sed 's/^/  /'
+  local c g; c=$(running sgnl-id web)
+  for g in sgnl_users forgejo_users admins developers sgnl_invited; do
+    on "docker exec $c authelia groups create $g --config /config/configuration.yml >/dev/null 2>&1" || true
+  done
+  check "https://id.$A/realms/$R/api/health"
+  echo "  groups: $(bin/sgnl-id groups | tr '\n' ' ')"
+}
+
+install_vaultwarden() { deploy vaultwarden; check "https://vault.$A/alive"; }
+
+install_stalwart() {
+  [[ -n $DEV ]] || needs cloudflare-api-token
+  redeploy_stopped stalwart
+  check "https://mail.$A/healthz/live"
+  echo "  settings and mailboxes"; bin/stalwart-apply >>"$LOG" 2>&1 || { tail -5 "$LOG" >&2; return 1; }
+  bin/stalwart-apply stalwart/plan-oidc.ndjson >>"$LOG" 2>&1 || { tail -5 "$LOG" >&2; return 1; }
+  if [[ -n $DEV ]]; then host/dev/stalwart-cert.sh "$HOME/.sgnl-dev/${SGNL_DEV_NAME:-sgnl-dev}/tls.crt" "$HOME/.sgnl-dev/${SGNL_DEV_NAME:-sgnl-dev}/tls.key" "$HOME/.sgnl-dev/ca/rootCA.pem" | sed 's/^/  /'
+  else
+    echo "  its own certificate for mail apps (up to 5 minutes)"
+    local i; for i in $(seq 1 60); do
+      openssl s_client -connect "mail.$A:993" -servername "mail.$A" -verify_return_error </dev/null >/dev/null 2>&1 && break
+      [[ $i != 60 ]] || { echo "  no valid certificate on mail.$A:993 (wrong scope of the Cloudflare token? docs/DEPLOY.md, 2)" >&2; return 1; }
+      sleep 5
+    done
+  fi
+  # It reads the login server's address at start.
+  on "docker restart $(running sgnl-stalwart web) >/dev/null"; check "https://mail.$A/healthz/live"
+  if [[ -n $DEV ]] || has_secret aws-access-key-id; then
+    has_secret ses-relay-app-password || bin/stalwart-relay-app-password | sed 's/^/  /'
+  else echo "  later: incoming mail through AWS (docs/DEPLOY.md, 3)"; fi
+  has_secret stalwart-mcp-gateway-api-key && [[ -z $DEV ]] || bin/stalwart-mcp-api-key | sed 's/^/  /'
+  has_secret stalwart-mcp-gateway-write-api-key && [[ -z $DEV ]] || bin/stalwart-mcp-api-key --write | sed 's/^/  /'
+  [[ -n $DEV ]] || bin/sgnl-freebusy-install | sed 's/^/  /'
+}
+
+install_bulwark() { accessory bulwark web sgnl-bulwark-web; check "https://inbox.$A/api/health"; }
+
+install_opencloud() {
+  bin/sgnl-collabora-proof-key | sed 's/^/  /'
+  accessory collabora web sgnl-collabora-web
+  accessory opencloud tika sgnl-tika
+  check "https://office.$A/hosting/discovery"
+  deploy opencloud
+  check "https://drive.$A/status.php"
+}
+
+install_forgejo() {
+  redeploy_stopped forgejo
+  check "https://git.$A/api/healthz"
+  bin/sgnl-forgejo-setup auth >>"$LOG" 2>&1 || { tail -5 "$LOG" >&2; return 1; }
+  has_secret forgejo-mcp-admin-token && [[ -z $DEV ]] || bin/sgnl-forgejo-setup mcp-admin | sed 's/^/  /'
+  local c; c=$(running sgnl-forgejo web)
+  # A new Forgejo has no repositories dir until the first repo; its restore drill needs it.
+  on "docker exec $c mkdir -p /var/lib/gitea/git/repositories; docker restart $c >/dev/null"
+  check "https://git.$A/api/healthz"
+  echo "  later: bin/sgnl-forgejo-setup --instance $SGNL_INSTANCE org   (after $SGNL_ADMIN_USER's first login there)"
+}
+
+install_listmonk() {
+  [[ -n $DEV ]] || needs aws-access-key-id aws-secret-access-key
+  redeploy_stopped listmonk
+  bin/sgnl-listmonk-setup >>"$LOG" 2>&1 || { tail -5 "$LOG" >&2; return 1; }
+  check "https://listmonk.$A/health"
+}
+
+install_dashy() { accessory dashy web sgnl-dashy-web; check "https://home.$A/"; }
+
+install_monitoring() {
+  local a; for a in victoriametrics vmagent vmalert alertmanager node-exporter cadvisor victorialogs vector vmalert-logs; do
+    accessory monitoring "$a" "sgnl-$a"
+  done
+  deploy monitoring
+  check "https://monitor.$A/api/health"
+  bin/sgnl-grafana-setup >>"$LOG" 2>&1 || { tail -5 "$LOG" >&2; return 1; }
+}
+
+install_mcp() {
+  # Its audit volume belongs to the image's user (65532).
+  on "docker volume create sgnl_mcp_audit >/dev/null; docker run --rm -v sgnl_mcp_audit:/data busybox:1.37 sh -c 'chown 65532:65532 /data && chmod 700 /data'"
+  deploy mcp
+  check "https://mcp.$A/health"
+}
+
+up() { # <app>: is it running?
+  case $1 in bulwark|dashy) running "sgnl-$1-web" ;; monitoring) running sgnl-monitor web ;; *) running "sgnl-$1" web ;; esac
+}
+one() {
+  local app=$1; [[ $app != collabora ]] || app=opencloud
+  [[ " ${ORDER[*]} " == *" $app "* ]] || die "no app $app (see --list)"
+  has_app "$app" || die "$SGNL_INSTANCE doesn't run $app: add it to SGNL_APPS in $SGNL_INSTANCE_DIR/sgnl.env first"
+  [[ $app == id || -n $(running sgnl-id web) ]] || die "the login server first: bin/sgnl-install --instance $SGNL_INSTANCE id"
+  mkdir -p "$LOGS"; LOG=$LOGS/install-$app-$(date +%Y%m%d-%H%M%S).log
+  printf '\n== %s\n' "$app"
+  "install_$app"
+}
+
+[[ $# == 1 ]] || { sed -n 2,16p "$0"; exit 1; }
+if [[ $1 == --list ]]; then
+  for a in "${ORDER[@]}"; do has_app "$a" && printf '%-12s %s\n' "$a" "$([[ -n $(up "$a") ]] && echo up || echo 'not installed')"; done; exit 0
+fi
+# The image tag is the commit: it must be a real one (dev: anything goes).
+[[ -n $DEV || -z $(git status --porcelain) ]] || { git status --short >&2; die "files of this repo were changed (above). An install needs none: undo them (git checkout -- <file>); to keep one on purpose, commit it"; }
+on true || die "no SSH login as $HOST"
+if [[ $1 == --all ]]; then for a in "${ORDER[@]}"; do has_app "$a" || continue; one "$a"; done; else one "$1"; fi

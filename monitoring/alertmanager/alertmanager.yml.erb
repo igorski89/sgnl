@@ -1,5 +1,6 @@
 # Alertmanager (config/deploy.monitoring.yml): every alert to alerts@
-# (Stalwart group, same people as admin@) via SES. At container start the
+# (Stalwart group, same people as admin@; without our mail server, to
+# SGNL_ALERT_EMAIL) via SES. At container start the
 # SES username replaces __SMTP_USERNAME__ (in a copy under /tmp) and the
 # password goes to /tmp/smtp_password, both from the env (deploy config,
 # cmd), so neither is in git or on the host's disk.
@@ -29,7 +30,7 @@ route:
 receivers:
   - name: alerts
     email_configs:
-      - to: "alerts@<%= ENV.fetch("SGNL_DOMAIN") %>"
+      - to: "<%= ENV.fetch("SGNL_APPS").split.include?("stalwart") ? "alerts@" + ENV.fetch("SGNL_DOMAIN") : ENV.fetch("SGNL_ALERT_EMAIL") %>"
         send_resolved: true
 
 inhibit_rules:

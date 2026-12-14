@@ -6,10 +6,12 @@
 #   bin/sgnl-backup-restore-test-all
 set -uo pipefail
 cd "$(dirname "$0")/.."
+source lib/instance.sh
 results=() failed=0
 for t in bin/sgnl-backup-restore-test bin/sgnl-backup-restore-test-*; do
   [[ $t == */sgnl-backup-restore-test-all ]] && continue
   name=${t#bin/sgnl-backup-restore-test}; name=${name#-}; name=${name:-stalwart}
+  [[ " $SGNL_APPS " == *" $name "* ]] || continue   # only the apps this instance runs
   echo "===== $name"
   start=$(date +%s)
   if bin/sgnl-env "$t" 2>&1 | grep -v AKIA | tail -4; [[ ${PIPESTATUS[0]} == 0 ]]; then

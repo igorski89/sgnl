@@ -6,6 +6,7 @@
 #
 #   bin/sgnl-backup-install          # install/update, enable the timer
 #   bin/sgnl-backup-install --run    # ...and run a backup right away
+# Also pushes the recovery bundle (bin/sgnl-bootstrap-push).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -30,7 +31,7 @@ notify_env=$(printf 'ALERT_TO=%q\nSES_SMTP_USERNAME=%q\nSES_SMTP_PASSWORD=%q\n' 
 # Instance values ({{SGNL_*}}) filled into a private copy, which is uploaded.
 render=$(mktemp -d); trap 'rm -rf "${render:?}"' EXIT
 for f in sgnl-backup.sh sgnl-backup.service sgnl-backup.timer; do bin/sgnl-render "host/backup/$f" > "$render/$f"; done
-COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C "$render" -cf - \
+COPYFILE_DISABLE=1 tar "${SGNL_TAR_FLAGS[@]}" -C "$render" -cf - \
   sgnl-backup.sh sgnl-backup.service sgnl-backup.timer |
   ssh "$HOST" 'set -e
     install -d -m 700 /opt/sgnl/backup /opt/sgnl/backup/staging /opt/sgnl/backup/cache
@@ -44,9 +45,17 @@ echo "$notify_env" | ssh "$HOST" 'umask 077; cat > /opt/sgnl/backup/notify.env'
 
 ssh "$HOST" 'set -e
   docker pull -q restic/restic:0.19.1 >/dev/null
+  # A new bucket: make the (encrypted) repository in it, before anything goes in. "cat config" also
+  # fails for a wrong key or address; then init fails too, and says why.
+  R="docker run --rm --env-file /opt/sgnl/backup/restic.env restic/restic:0.19.1"
+  $R cat config >/dev/null 2>&1 || { echo "new backup repository:"; $R init; }
   systemctl daemon-reload
   systemctl enable --now sgnl-backup.timer >/dev/null
   systemctl list-timers sgnl-backup.timer --no-pager | head -2'
+
+# The recovery bundle (both repos) goes into the same backups, from this computer; the nightly job warns
+# if it's missing or old. Later ones follow each commit (.githooks/post-commit). A dev VM has none.
+if [[ ${SGNL_ENV:-} != dev ]]; then bin/sgnl-bootstrap-push; fi
 
 if [[ ${1:-} == --run ]]; then
   ssh "$HOST" 'systemctl start sgnl-backup.service; journalctl -u sgnl-backup -n 40 --no-pager -o cat'

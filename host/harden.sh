@@ -27,8 +27,9 @@ set -euo pipefail
 APPLY=false
 [[ "${1:-}" == "--apply" ]] && APPLY=true
 
-IFACE=eth0                      # public interface (checked 2026-10-07)
-ALLOWED_TCP="80 443 465 993"    # kamal-proxy, Stalwart submission + IMAPS
+IFACE=$(ip -o route show default | sed -n 's/.* dev \([^ ]*\).*/\1/p' | sed -n 1p)   # public interface (eth0, enp1s0, ...)
+[[ -n $IFACE ]] || { echo "harden: no default route, so no public interface found" >&2; exit 1; }
+ALLOWED_TCP=${SGNL_PORTS:-"80 443 465 993"}    # kamal-proxy, Stalwart submission + IMAPS
 MARKER="# sgnl: DOCKER-USER default-deny"
 
 run() { if $APPLY; then "$@"; else echo "would run: $*"; fi; }
@@ -71,7 +72,12 @@ block() {
 
 for f in /etc/ufw/after.rules /etc/ufw/after6.rules; do
   if grep -qF "$MARKER" "$f"; then
-    echo "$f: already has the DOCKER-USER block, skipping"
+    want=$(block); have=$(sed -n "/^$MARKER\$/,/^COMMIT\$/p" "$f")
+    if [[ $want == "$have" ]]; then echo "$f: already has the DOCKER-USER block, skipping"; continue; fi
+    # Other ports than last time (the mail server was added): replace the block.
+    if $APPLY; then
+      sed -i "/^$MARKER\$/,/^COMMIT\$/d" "$f"; block >> "$f"; echo "$f: DOCKER-USER block replaced"
+    else echo "would replace the DOCKER-USER block in $f:"; block | sed 's/^/  /'; fi
     continue
   fi
   if $APPLY; then

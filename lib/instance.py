@@ -11,6 +11,12 @@ A dev instance (SGNL_ENV=dev, docs/DEV.md) also gets its environment's secrets f
 data dir, never the real vault's (the same as bin/sgnl-dev sets)."""
 import os, re, sys
 
+# Apps an instance can run (SGNL_APPS in its sgnl.env; not set = all of them), by their config/deploy.<app>.yml.
+# The login server (id) is always there. An app that is useless without another names it.
+APPS = ("id", "vaultwarden", "opencloud", "collabora", "stalwart", "bulwark", "forgejo", "listmonk", "dashy",
+        "monitoring", "mcp")
+NEEDS = {"opencloud": "collabora", "collabora": "opencloud", "bulwark": "stalwart"}
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -30,6 +36,19 @@ def _read(env_path):
             v = v[1:-1]
         vals[k.strip()] = v
     return vals
+
+
+def _apps(vals, where):
+    """The instance's apps, space-separated, in APPS order; an unknown or incomplete list is an error."""
+    if "SGNL_APPS" not in vals:
+        return " ".join(APPS)
+    want = set(vals["SGNL_APPS"].replace(",", " ").split()) | {"id"}
+    if want - set(APPS):
+        _fail(f"{where}: SGNL_APPS: no app {', '.join(sorted(want - set(APPS)))} (apps: {' '.join(APPS)})")
+    for a in sorted(want):
+        if NEEDS.get(a, a) not in want:
+            _fail(f"{where}: SGNL_APPS: {a} needs {NEEDS[a]}")
+    return " ".join(a for a in APPS if a in want)
 
 
 def instances():
@@ -75,8 +94,13 @@ def _choose(name):
     if not os.path.isfile(os.path.join(_abs(d), "sgnl.env")):
         _fail(f"no sgnl.env in {d}")
     vals = _read(os.path.join(_abs(d), "sgnl.env"))
-    exports = [("SGNL_INSTANCE_DIR", d), ("SGNL_INSTANCE_CHOSEN", d), ("SGNL_INSTANCE", vals.get("SGNL_ORG_SLUG", ""))]
+    exports = [("SGNL_INSTANCE_DIR", d), ("SGNL_INSTANCE_CHOSEN", d), ("SGNL_INSTANCE", vals.get("SGNL_ORG_SLUG", "")),
+               ("SGNL_APPS", _apps(vals, f"{d}/sgnl.env"))]
     if vals.get("SGNL_ENV") == "dev":
+        # Another VM (SGNL_DEV_NAME) and fewer apps (SGNL_DEV_APPS), for trying things (bin/sgnl-dev).
+        if os.environ.get("SGNL_DEV_APPS"):
+            exports[3] = ("SGNL_APPS", _apps({"SGNL_APPS": os.environ["SGNL_DEV_APPS"]}, "SGNL_DEV_APPS"))
+        exports.append(("SGNL_HOST", os.environ.get("SGNL_DEV_NAME", "sgnl-dev")))
         envdir = os.path.join(os.path.expanduser("~/.sgnl-dev"), os.environ.get("SGNL_DEV_NAME", "sgnl-dev"))
         exports += [("BW_SESSION", None), ("BITWARDENCLI_APPDATA_DIR", os.path.join(envdir, "bw")),
                     ("SGNL_BW_SESSION_FILE", os.path.join(envdir, "bw-session"))]
@@ -131,6 +155,10 @@ def render(text, vals=None):
             raise KeyError(f"{m.group(1)} is not set in {path()}")
         return vals[m.group(1)]
     return re.sub(r"\{\{(SGNL_[A-Z0-9_]+)\}\}", fill, text)
+
+
+def has_app(name):
+    return name in load()["SGNL_APPS"].split()
 
 
 def get(key):

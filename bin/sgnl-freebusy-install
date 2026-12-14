@@ -18,7 +18,7 @@ admin=$(bin/sgnl-secret stalwart-recovery-admin)
 env_file=$(printf 'SGNL_FREEBUSY_BASE=https://mail.%s\nSTALWART_RECOVERY_ADMIN=%s\n' "$SGNL_APPS_DOMAIN" "$admin")
 unset admin
 
-COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -cf - \
+COPYFILE_DISABLE=1 tar "${SGNL_TAR_FLAGS[@]}" -cf - \
   -C bin sgnl-freebusy-sync -C ../host/freebusy sgnl-freebusy.service sgnl-freebusy.timer |
   ssh "$HOST" 'set -e
     install -d -m 700 /opt/sgnl/freebusy

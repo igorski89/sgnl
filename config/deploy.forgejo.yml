@@ -45,7 +45,7 @@ registry:
 retain_containers: 2
 
 builder:
-  arch: amd64
+  arch: <%= ENV.fetch("SGNL_ARCH", "amd64") %>
   dockerfile: docker/forgejo/Dockerfile
   context: docker/forgejo
 

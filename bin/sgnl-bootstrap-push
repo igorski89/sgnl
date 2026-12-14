@@ -30,7 +30,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import instance  # noqa: E402  (instances/<name>/sgnl.env)
 I = instance.load()
-REPO = f"s3:https://{I['SGNL_R2_ENDPOINT']}/{I['SGNL_BACKUP_BUCKET']}"
+REPO = f"s3:{I.get('SGNL_BACKUP_S3_SCHEME', 'https')}://{I['SGNL_R2_ENDPOINT']}/{I['SGNL_BACKUP_BUCKET']}"
 IMAGE = "restic/restic:0.19.1"
 
 
@@ -59,6 +59,8 @@ def main():
         files[f"{name}.bundle"] = run(git + ["bundle", "create", "-", "--all"], stderr=subprocess.DEVNULL)
         commits.append(f"{name}: {commit}")
     for p in ["aws/terraform.tfstate", "aws/terraform.tfvars"]:
+        if not os.path.exists(os.path.join(ROOT, p)):
+            continue      # no AWS part in this SGNL
         with open(os.path.join(ROOT, p), "rb") as f:
             files[p] = f.read()
     files["MANIFEST.txt"] = (
@@ -67,7 +69,7 @@ def main():
         + f"uncommitted changes when pushed: {'yes' if dirty else 'no'}\n"
         "files: repo.bundle (git clone repo.bundle sgnl), instance.bundle if present "
         f"(git clone instance.bundle sgnl/instances/{I['SGNL_ORG_SLUG']}; its secrets.sops.yaml opens "
-        "with the instance key), aws/terraform.tfstate, aws/terraform.tfvars\n"
+        "with the instance key), aws/terraform.* if AWS is used\n"
         "next: docs/RECOVERY.md in the repo\n").encode()
 
     buf = io.BytesIO()

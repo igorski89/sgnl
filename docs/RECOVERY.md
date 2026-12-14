@@ -217,7 +217,7 @@ and vault.
 
 ## Known gaps (fix after the drill)
 
-- Tooling is written for macOS; untested on Linux (CI only checks that
+- Tooling is written for macOS; a first install from Linux was tested on 2026-12-15 (this rebuild was not; CI only checks that
   the example instance renders).
 - Phases 4–5 were rehearsed on an arm64 VM with the dev overlays
   (`-d dev`) for the architecture and certificates; on a real server,

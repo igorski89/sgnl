@@ -18,7 +18,7 @@ image: ghcr.io/bulwarkmail/webmail
 registry:
   server: localhost:5555
 builder:
-  arch: amd64
+  arch: <%= ENV.fetch("SGNL_ARCH", "amd64") %>
 
 accessories:
   web:

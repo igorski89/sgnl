@@ -40,7 +40,7 @@ registry:
   server: localhost:5555
 retain_containers: 2
 builder:
-  arch: amd64
+  arch: <%= ENV.fetch("SGNL_ARCH", "amd64") %>
   dockerfile: docker/id/Dockerfile
   context: docker/id
 volumes:

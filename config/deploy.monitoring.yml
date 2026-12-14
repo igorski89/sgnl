@@ -69,7 +69,7 @@ registry:
 retain_containers: 2
 
 builder:
-  arch: amd64
+  arch: <%= ENV.fetch("SGNL_ARCH", "amd64") %>
   dockerfile: docker/grafana/Dockerfile
   context: docker/grafana
 
@@ -193,18 +193,18 @@ accessories:
       -remoteWrite.url=http://sgnl-victoriametrics:8428
       -remoteRead.url=http://sgnl-victoriametrics:8428
       -notifier.url=http://sgnl-alertmanager:9093
-      '-rule=/etc/vmalert/sgnl/*.yml'
-      '-rule=/etc/vmalert/<%= ENV.fetch("SGNL_COTENANT") %>/*.yml'
+      '-rule=/etc/vmalert/sgnl/*.yml'<% unless ENV.fetch("SGNL_COTENANT", "").empty? %>
+      '-rule=/etc/vmalert/<%= ENV.fetch("SGNL_COTENANT") %>/*.yml'<% end %>
       -configCheckInterval=1m
       -evaluationInterval=30s
       -external.url=https://monitor.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>
     files:
       - monitoring/vmalert/rules/host.yml:/etc/vmalert/sgnl/host.yml:ro
-      - monitoring/vmalert/rules/containers.yml:/etc/vmalert/sgnl/containers.yml:ro
+      - monitoring/vmalert/rules/containers.yml.erb:/etc/vmalert/sgnl/containers.yml:ro
       - monitoring/vmalert/rules/monitoring.yml:/etc/vmalert/sgnl/monitoring.yml:ro
-    volumes:
+<% unless ENV.fetch("SGNL_COTENANT", "").empty? %>    volumes:
       - "/root/<%= ENV.fetch("SGNL_COTENANT") %>-monitoring/rules:/etc/vmalert/<%= ENV.fetch("SGNL_COTENANT") %>:ro"
-    options:
+<% end %>    options:
       memory: 128m
 
   alertmanager:
@@ -322,14 +322,14 @@ accessories:
       -remoteWrite.url=http://sgnl-victoriametrics:8428
       -remoteRead.url=http://sgnl-victoriametrics:8428
       -notifier.url=http://sgnl-alertmanager:9093
-      '-rule=/etc/vmalert/sgnl/*.yml'
-      '-rule=/etc/vmalert/<%= ENV.fetch("SGNL_COTENANT") %>/*.yml'
+      '-rule=/etc/vmalert/sgnl/*.yml'<% unless ENV.fetch("SGNL_COTENANT", "").empty? %>
+      '-rule=/etc/vmalert/<%= ENV.fetch("SGNL_COTENANT") %>/*.yml'<% end %>
       -configCheckInterval=1m
       -external.url=https://monitor.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>
     files:
       - monitoring/vmalert-logs/rules/proxy.yml:/etc/vmalert/sgnl/proxy.yml:ro
       - monitoring/vmalert-logs/rules/mcp.yml:/etc/vmalert/sgnl/mcp.yml:ro
-    volumes:
+<% unless ENV.fetch("SGNL_COTENANT", "").empty? %>    volumes:
       - "/root/<%= ENV.fetch("SGNL_COTENANT") %>-monitoring/log-rules:/etc/vmalert/<%= ENV.fetch("SGNL_COTENANT") %>:ro"
-    options:
+<% end %>    options:
       memory: 128m

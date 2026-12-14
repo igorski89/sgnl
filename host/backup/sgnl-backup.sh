@@ -42,6 +42,11 @@ APPS=(
   "sgnl-id sgnl_id_data"
   "sgnl-mcp sgnl_mcp_audit"
 )
+# Only the apps this instance runs (SGNL_APPS in its sgnl.env).
+for i in "${!APPS[@]}"; do
+  app=${APPS[i]%% *}; app=${app#sgnl-}; app=${app%-web}
+  [[ " {{SGNL_APPS}} " == *" $app "* ]] || unset "APPS[i]"
+done
 
 notify_failure() {
   local why=$1
@@ -79,6 +84,7 @@ backup_metric() { # backup_metric run|success
 }
 backup_metric run
 
+mkdir -p /opt/sgnl/stalwart   # no mail server: an empty dir for the mount below
 restic() { # time-limited, so a stuck restic fails (and emails) instead of hanging
   timeout "${RESTIC_TIMEOUT:-2h}" docker run --rm --env-file "$BASE/restic.env" \
     -v "$STAGING:/staging:ro" \

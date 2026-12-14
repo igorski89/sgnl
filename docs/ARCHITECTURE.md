@@ -224,13 +224,15 @@ and scripts read it; nothing outside it names a real company.
 
 ```bash
 git clone https://github.com/igorski89/sgnl && cd sgnl
-cp -R instances/example instance && cd instance && git init   # then edit sgnl.env
+bin/sgnl-init acme --org "Acme Ltd" --domain acme.com ...   # makes instances/acme/ (docs/INSTALL.md)
 ```
 
+`SGNL_APPS` in `sgnl.env` says which apps the instance runs (without it: all);
+the deploy tools, backups, start page, alerts and the MCP gateway follow it.
+
 `instances/example/` is a complete instance with example values: every
-config renders with it (`SGNL_INSTANCE_DIR=instances/example
-SGNL_SECRETS=dummy bin/sgnl-config-dump
-/tmp/out`). `bin/sgnl-config-diff [ref]` shows what a change does to the rendered
+config renders with it (`SGNL_SECRETS=dummy bin/sgnl-config-dump --instance
+example /tmp/out`). `bin/sgnl-config-diff [ref]` shows what a change does to the rendered
 configuration. `bin/sgnl-split-check` lists anything outside `instances/<name>/`
 that names your instance (run it before contributing back).
 

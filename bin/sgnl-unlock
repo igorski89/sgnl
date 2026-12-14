@@ -47,6 +47,10 @@ vault_fail() {
   if [[ $store == bw ]]; then exit 1; fi
   echo "(Vaultwarden stays locked; the secrets come from $store, so deploys work.)" >&2; exit 0
 }
+# A new instance has no vault yet (or this Mac no bw CLI): nothing more to unlock.
+if [[ $store != bw ]] && { ! command -v bw >/dev/null || [[ $(bw status 2>/dev/null) == *unauthenticated* ]]; }; then
+  echo "Vaultwarden's CLI isn't set up on this computer: only the team sync (bin/sgnl-vault-sync) needs it."; exit 0
+fi
 F=${SGNL_BW_SESSION_FILE:-$HOME/.cache/sgnl/bw-session}
 status=$(bw status | python3 -c 'import json, sys; print(json.load(sys.stdin)["status"])') || vault_fail "bw status failed"
 if [[ $status == unauthenticated ]]; then

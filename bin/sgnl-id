@@ -137,10 +137,13 @@ def set_groups(name, add=(), remove=()):
 def vault_sync():
     """Vaultwarden members/groups follow the login server (bin/sgnl-vault-sync),
     if the instance has an organisation config. A failure only warns."""
-    if not os.path.exists(os.path.join(instance.instance_dir(), "vaultwarden", "org.yaml")):
+    if not instance.has_app("vaultwarden") or not os.path.exists(os.path.join(instance.instance_dir(), "vaultwarden", "org.yaml")):
         return
     if os.environ.get("SGNL_NO_VAULT_SYNC"):   # temporary test accounts: no password-manager invite
         print("Vaultwarden sync skipped (SGNL_NO_VAULT_SYNC)", file=sys.stderr)
+        return
+    if subprocess.run([os.path.join(ROOT, "bin", "sgnl-secret"), "vaultwarden-org-client-id"], capture_output=True).returncode:
+        print("shared passwords: no organisation in the vault yet (docs/INSTALL.md, phase 4), so nobody was added to it", file=sys.stderr)
         return
     r = subprocess.run([os.path.join(ROOT, "bin", "sgnl-vault-sync")], capture_output=True, text=True)
     out = (r.stdout + r.stderr).strip()
@@ -151,7 +154,7 @@ def vault_sync():
 def listmonk_sync():
     """listmonk users follow sgnl_users (bin/sgnl-listmonk-sync): the newsletter
     tools act as the person's own listmonk user. A failure only warns."""
-    if os.environ.get("SGNL_NO_LISTMONK_SYNC"):
+    if os.environ.get("SGNL_NO_LISTMONK_SYNC") or not instance.has_app("listmonk"):
         return
     r = subprocess.run([os.path.join(ROOT, "bin", "sgnl-listmonk-sync")], capture_output=True, text=True)
     out = (r.stdout + r.stderr).strip()
@@ -162,7 +165,7 @@ def listmonk_sync():
 def freebusy_sync():
     """Colleagues see each other's free/busy (bin/sgnl-freebusy-sync). A person
     without a mailbox yet is picked up on the next run. A failure only warns."""
-    if os.environ.get("SGNL_NO_VAULT_SYNC"):   # dev environments: skip, like the vault
+    if os.environ.get("SGNL_NO_VAULT_SYNC") or not instance.has_app("stalwart"):   # dev environments: skip, like the vault
         return
     r = subprocess.run([os.path.join(ROOT, "bin", "sgnl-freebusy-sync")], capture_output=True, text=True)
     out = (r.stdout + r.stderr).strip()

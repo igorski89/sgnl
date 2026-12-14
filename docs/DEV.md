@@ -86,6 +86,11 @@ dev vault's own bw data, never the real ones (`lib/instance.py`).
     bin/sgnl-dev stop | start                              # everything comes back
     bin/sgnl-dev destroy                                   # asks; keeps the CA
 
+`bootstrap` installs the apps with `bin/sgnl-install`, the same tool a real
+server gets. Another VM with fewer apps, next to the usual one (stop that one
+first: both want port 443): `SGNL_DEV_NAME=sgnl-dev2 SGNL_DEV_SSH_PORT=60023
+SGNL_DEV_APPS="id vaultwarden dashy"` before each `bin/sgnl-dev` command.
+
 Backups run nightly to Garage like on the server; every restore drill
 (`bin/sgnl-dev run bin/sgnl-backup-restore-test-all`) passes on dev.
 

@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Makes a new instance: instances/<name>/, its own private git repo with this
+company's values. Asks nothing and contacts nothing; docs/INSTALL.md says which
+questions to ask first.
+
+  bin/sgnl-init <name> --org "Acme Ltd" --domain acme.com --host 203.0.113.10 \\
+      --admin anna --admin-name "Anna Example" --alert-email anna@personal.example \\
+      --smtp-host email-smtp.eu-central-1.amazonaws.com [options]
+
+  <name>          short company name: lowercase letters, digits, dashes
+  --apps-domain   where the apps live, <app>.<this>      (default sgnl.<domain>)
+  --apps          what to install, space-separated       (default "passwords files home ai")
+                    passwords   Vaultwarden
+                    files       OpenCloud + Collabora (office documents)
+                    home        start page
+                    ai          MCP gateway for AI apps
+                    git         Forgejo
+                    monitoring  Grafana, logs and alerts
+                    mail        own mail server + webmail (needs AWS; moves the company's mail)
+                    newsletters listmonk (needs AWS)
+                  The login server is always there. More can be added later.
+  --arch          the server's processor: amd64 or arm64  (default amd64)
+  --tz            time zone, e.g. Europe/Paris           (default UTC)
+  --r2-endpoint   backup storage host, <account>.eu.r2.cloudflarestorage.com
+  --bucket        backup bucket                          (default <name>-sgnl-backups)
+"""
+import argparse, os, re, shutil, subprocess, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+BUNDLES = {"passwords": ["vaultwarden"], "files": ["opencloud", "collabora"], "home": ["dashy"], "ai": ["mcp"],
+           "git": ["forgejo"], "monitoring": ["monitoring"], "mail": ["stalwart", "bulwark"], "newsletters": ["listmonk"]}
+ORDER = ["id", "vaultwarden", "opencloud", "collabora", "stalwart", "bulwark", "forgejo", "listmonk", "dashy", "monitoring", "mcp"]
+
+
+def fail(msg):
+    sys.exit("sgnl-init: " + msg)
+
+
+HOSTNAME = r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip()); return
+    p = argparse.ArgumentParser(prog="sgnl-init", add_help=False)
+    p.add_argument("name")
+    for o in ("org", "domain", "host", "admin", "admin-name", "alert-email", "smtp-host"):
+        p.add_argument("--" + o, required=True)
+    p.add_argument("--apps-domain"); p.add_argument("--apps", default="passwords files home ai")
+    p.add_argument("--tz", default="UTC"); p.add_argument("--arch", default="amd64", choices=["amd64", "arm64"]); p.add_argument("--r2-endpoint"); p.add_argument("--bucket")
+    a = p.parse_args()
+
+    def check(what, value, pattern, hint):
+        if not re.fullmatch(pattern, value):
+            fail(f"{what} {value!r}: {hint}")
+    check("name", a.name, r"[a-z][a-z0-9-]{1,30}", "lowercase letters, digits and dashes")
+    if a.name in ("dev", "example"):
+        fail(f"{a.name} is taken by this repo")
+    check("--domain", a.domain, HOSTNAME, "the company's domain, e.g. acme.com")
+    apps_domain = a.apps_domain or "sgnl." + a.domain
+    check("--apps-domain", apps_domain, HOSTNAME, "e.g. sgnl.acme.com")
+    check("--host", a.host, r"(\d{1,3}\.){3}\d{1,3}", "the server's IPv4 address")
+    check("--admin", a.admin, r"[a-z][a-z0-9._-]{1,30}", "a username, e.g. anna")
+    check("--alert-email", a.alert_email, r"[^@\s\"'$`\\]+@[^@\s\"'$`\\]+", "an email address")
+    check("--smtp-host", a.smtp_host, HOSTNAME, "the mail service's SMTP host (port 587)")
+    check("--tz", a.tz, r"[A-Za-z0-9_+/-]+", "e.g. Europe/Paris")
+    for what, v in (("--org", a.org), ("--admin-name", a.admin_name)):
+        check(what, v, r"[^\"'$`\\\n{}<>]+", "no quotes, $, backslashes, or brackets")
+    if a.r2_endpoint:
+        check("--r2-endpoint", a.r2_endpoint, HOSTNAME + r"(:\d{1,5})?", "a host name (and :port if it needs one), without https://")
+    bucket = a.bucket or a.name + "-sgnl-backups"
+    check("--bucket", bucket, r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", "a bucket name")
+    want = a.apps.replace(",", " ").split()
+    if set(want) - set(BUNDLES):
+        fail(f"--apps: unknown {', '.join(sorted(set(want) - set(BUNDLES)))} (choose from: {' '.join(BUNDLES)})")
+    apps = {"id"} | {x for b in want for x in BUNDLES[b]}
+
+    d = os.path.join(ROOT, "instances", a.name)
+    if os.path.exists(d):
+        fail(f"instances/{a.name}/ exists already; nothing changed")
+    shutil.copytree(os.path.join(ROOT, "instances", "example"), d)
+
+    values = {"SGNL_ORG_NAME": f'"{a.org}"', "SGNL_DOMAIN": a.domain, "SGNL_APPS_DOMAIN": apps_domain, "SGNL_HOST": a.host, "SGNL_ARCH": a.arch,
+              "SGNL_REALM": a.name, "SGNL_TZ": a.tz, "SGNL_PREFIX": a.name + "-sgnl", "SGNL_SMTP_HOST": a.smtp_host,
+              "SGNL_ORG_SLUG": a.name, "SGNL_BACKUP_BUCKET": bucket, "SGNL_ALERT_EMAIL": a.alert_email, "SGNL_ADMIN_USER": a.admin,
+              "SGNL_SECRET_STORE": "sops:secrets.sops.yaml", "SGNL_APPS": '"' + " ".join(x for x in ORDER if x in apps) + '"'}
+    if a.r2_endpoint:
+        values["SGNL_R2_ENDPOINT"] = a.r2_endpoint
+    env = os.path.join(d, "sgnl.env")
+    text = open(env).read()
+    for k, v in values.items():
+        text, n = re.subn(rf"(?m)^{k}=.*$", lambda _: f"{k}={v}", text)
+        if n != 1:
+            fail(f"instances/example/sgnl.env has {n} lines for {k}")
+    open(env, "w").write(text)
+
+    # The first admin's mailbox and the shared ones, if this instance runs the mail server.
+    boxes = os.path.join(d, "stalwart", "mailboxes.ndjson")
+    lines = open(boxes).read().split("\n")
+    lines = [l for l in lines if '"value":{"bob":' not in l]
+    lines = [l.replace('{"alice":', '{"%s":' % a.admin).replace('"name":"alice"', f'"name":"{a.admin}"')
+             .replace("Alice Example", a.admin_name) if l.startswith("{") else l.replace("alice", a.admin) for l in lines]
+    open(boxes, "w").write("\n".join(lines))
+    open(os.path.join(d, "split-check-patterns.txt"), "w").write(
+        "# This company's people, account ids, ...: one PCRE per line (bin/sgnl-split-check).\n" + rf"\b{re.escape(a.admin)}\b" + "\n")
+    subprocess.run(["git", "init", "-q", "-b", "main", d], check=True)
+    # After each commit there, the recovery bundle follows into the backups (.githooks/post-commit), once they exist.
+    subprocess.run(["git", "-C", d, "config", "core.hooksPath", "../../.githooks"], check=True)
+
+    print(f"""instances/{a.name}/ made (its own git repo, never part of this public one).
+apps: {values['SGNL_APPS'].strip('"')}
+Next (docs/INSTALL.md, phase 2), in the person's own terminal:
+  bin/sgnl-keys --instance {a.name} new      # the instance key, locked with their passphrase
+  bin/sgnl-unlock --instance {a.name}""")
+
+
+if __name__ == "__main__":
+    main()

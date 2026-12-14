@@ -6,6 +6,9 @@ describes; update that table when you add a lasting one.
   bin/sgnl-dns list                 # A records under SGNL_APPS_DOMAIN
   bin/sgnl-dns add <name> [comment] # e.g. add files -> files.<apps> -> SGNL_HOST
   bin/sgnl-dns remove <name>
+  bin/sgnl-dns plan                 # the A records this instance's apps need, and whether they
+                                    # resolve (any DNS provider; no token needed)
+  bin/sgnl-dns add-apps             # adds them in Cloudflare
 
 The token (vault item cloudflare-api-token, docs/DNS.md) stays in memory;
 it's never on a command line.
@@ -41,12 +44,37 @@ def cf(method, path, body=None):
 
 
 def zone():
-    # The registrable domain: the last two labels of the apps domain.
-    name = ".".join(APPS.split(".")[-2:])
-    z = cf("GET", f"/zones?name={name}")
-    if not z:
-        sys.exit(f"sgnl-dns: no Cloudflare zone {name}")
-    return z[0]["id"]
+    # The shortest parent of the apps domain that is a zone (acme.com, acme.co.uk).
+    labels = APPS.split(".")
+    for i in range(len(labels) - 2, -1, -1):
+        z = cf("GET", f"/zones?name={'.'.join(labels[i:])}")
+        if z:
+            return z[0]["id"]
+    sys.exit(f"sgnl-dns: no Cloudflare zone for {APPS} that this token can see")
+
+
+# Host name of each app (SGNL_APPS).
+HOSTS = {"id": "id", "vaultwarden": "vault", "opencloud": "drive", "collabora": "office", "stalwart": "mail", "bulwark": "inbox",
+         "forgejo": "git", "listmonk": "listmonk", "dashy": "home", "monitoring": "monitor", "mcp": "mcp"}
+
+
+def app_hosts():
+    return [HOSTS[a] for a in I["SGNL_APPS"].split()]
+
+
+def plan():
+    import socket
+    print(f"A records, no proxy (grey cloud), all to {HOST}; or one wildcard: *.{APPS}")
+    bad = 0
+    for h in app_hosts():
+        try:
+            got = sorted({x[4][0] for x in socket.getaddrinfo(f"{h}.{APPS}", 443, socket.AF_INET)})
+        except socket.gaierror:
+            got = []
+        ok = got == [HOST]
+        bad += not ok
+        print(f"  {h}.{APPS}\t{HOST}\t" + ("ok" if ok else f"resolves to {', '.join(got)}" if got else "not there yet"))
+    return bad
 
 
 def fqdn(name):
@@ -60,10 +88,18 @@ def main(a):
         for r in sorted(cf("GET", f"/zones/{zone()}/dns_records?type=A&per_page=500"), key=lambda r: r["name"]):
             if r["name"].endswith("." + APPS):
                 print(f'{r["name"]}\t{r["content"]}\t{"proxied" if r["proxied"] else "dns-only"}\t{r.get("comment") or ""}')
+    elif a == ["plan"]:
+        sys.exit(1 if plan() else 0)
+    elif a == ["add-apps"]:
+        for h in app_hosts():
+            main(["add", h])
     elif len(a) in (2, 3) and a[0] == "add":
         n, z = fqdn(a[1]), zone()
-        if cf("GET", f"/zones/{z}/dns_records?type=A&name={n}"):
-            print(f"{n}: already exists"); return
+        have = cf("GET", f"/zones/{z}/dns_records?type=A&name={n}")
+        if have:
+            print(f"{n}: already exists" + ("" if [r["content"] for r in have] == [HOST] else
+                                            f", but points to {', '.join(r['content'] for r in have)}, not {HOST}: change it by hand"))
+            return
         cf("POST", f"/zones/{z}/dns_records", {"type": "A", "name": n, "content": HOST, "ttl": 1,
                                                "proxied": False, "comment": a[2] if len(a) == 3 else "sgnl"})
         print(f"{n} -> {HOST} (DNS only): added")
