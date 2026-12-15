@@ -29,7 +29,7 @@ PLAN=$SGNL_INSTANCE_DIR/stalwart/mailboxes.ndjson
 bin/sgnl-id list | cut -f1 | grep -qx "$user" && { echo "$user already exists in the login server" >&2; exit 1; }
 
 if ! has_app stalwart; then
-  echo "1/2 no mail server on this instance: $user@$DOMAIN must exist where the company's mail is"
+  echo "1/2 mailbox: on this instance the company's mail is elsewhere; $user@$DOMAIN must exist there (fine, nothing to do here)"
 else
 echo "1/2 Stalwart mailbox"
 if grep -q "\"value\":{\"${user}\":" "$PLAN"; then

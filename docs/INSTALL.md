@@ -73,7 +73,8 @@ On Ubuntu or Debian, with Docker running and usable without `sudo`:
 ```bash
 sudo apt install git ruby-full build-essential jq age curl
 sudo gem install kamal:2.12.0 dotenv
-# sops 3.11 or newer isn't in apt: the .deb from https://github.com/getsops/sops/releases (amd64 or arm64)
+# sops 3.11 or newer isn't in apt: the .deb from https://github.com/getsops/sops/releases
+# (amd64 or arm64), downloaded outside the repo folder
 git clone https://github.com/igorski89/sgnl && cd sgnl
 ```
 
@@ -180,6 +181,7 @@ Zone → DNS → Edit), `bin/sgnl-dns --instance acme add-apps` does it.
 ```bash
 bin/sgnl-server-prepare --instance acme --check    # looks only
 bin/sgnl-server-prepare --instance acme            # updates, Docker, firewall, SSH by key only
+                                                   # if it asks for a reboot: ssh root@<ip> reboot, wait, run it again
 bin/sgnl-install --instance acme id                # 5 min the first time
 ```
 
@@ -220,7 +222,10 @@ or one by one, with the app's name. Then, with the person:
   (`docs/DEPLOY.md`, 5), then `bin/sgnl-install --instance acme mcp` again if
   they use `ai`. This also needs the `bw` command (`brew install bitwarden-cli`).
 - **Files:** `https://drive.sgnl.acme.com`: create a document, type in it.
-- **Git:** after their first login: `bin/sgnl-forgejo-setup --instance acme org`.
+- **Git:** they log in once ("Sign in", then "Sign in with authelia"), then
+  `bin/sgnl-forgejo-setup --instance acme org`; it names a token they can delete
+  afterwards in Git's settings (Applications).
+- **Monitoring:** everyone in the company can look; admins can change things.
 - **Newsletters** needs the AWS set-up first (`aws/README.md`). The domain's
   SES identity from phase 1 already exists: adopt it with the three
   `./tf import` lines in `aws/ses-identity.tf` before the first `./tf apply`.
@@ -253,8 +258,7 @@ You (commit `instances/acme/` first, so that the bundle is complete):
 
 ```bash
 bin/sgnl-backup-install --instance acme --run                # nightly from now on; the recovery bundle and a backup now
-bin/sgnl-backup-restore-test-id --instance acme              # a restore that proves it
-bin/sgnl-backup-restore-test-opencloud --instance acme       # ... for each app they have
+bin/sgnl-backup-restore-test-all --instance acme             # restores each app's data and checks it
 ```
 
 **The recovery copy:** the backups hold the data and, in the recovery bundle,
@@ -291,7 +295,10 @@ with their name.
 
 ## Adding an app later
 
-Add it to `SGNL_APPS` in `sgnl.env` (names: `instances/example/sgnl.env`), then
+Add it to `SGNL_APPS` in `sgnl.env`. The names there are the apps' own:
+passwords = `vaultwarden`, files = `opencloud collabora`, home = `dashy`, ai = `mcp`,
+git = `forgejo`, monitoring = `monitoring`, newsletters = `listmonk`,
+mail = `stalwart bulwark`. Then
 `bin/sgnl-dns ... plan`, `bin/sgnl-secret ... --missing`,
 `bin/sgnl-install --instance acme <app>`. So that the rest knows it: commit
 `instances/acme/`, `bin/sgnl-deploy --instance acme dashy` and `mcp`, and
