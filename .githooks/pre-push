@@ -28,7 +28,7 @@ while read -r _ sha _ rsha; do
   mkdir "$t/tree" "$t/history"
   git archive "$sha" | tar -x -C "$t/tree"
   if [[ $rsha == "$zero" ]]; then range=("$sha" --not --remotes); else range=("$rsha..$sha"); fi
-  git log -p --format= "${range[@]}" | grep '^+' > "$t/history/added-lines" || true
+  git log -p --format= "${range[@]}" | sed -n 's/^+//p' > "$t/history/added-lines"   # without the '+': "+@file" is no email address
   git log --format='%an <%ae>%n%cn <%ce>%n%B' "${range[@]}" > "$t/history/commits"
   echo "pre-push: checking ${sha:0:7} ($(git rev-list --count "${range[@]}") commits)" >&2
   for inst in ${insts[@]+"${insts[@]}"}; do for d in tree history; do
