@@ -30,7 +30,8 @@ done
 
 set -a
 # shellcheck disable=SC1091
-source "${SECRETS_FILE:-.kamal/secrets}"
+# Only the secrets this needs: another one that isn't there yet (e.g. the vault organisation's key) mustn't stop it.
+eval "$(grep -E '^(STALWART_RECOVERY_ADMIN|CLOUDFLARE_API_TOKEN|AWS_SES_SMTP_USERNAME|AWS_SES_SMTP_PASSWORD)=' "${SECRETS_FILE:-.kamal/secrets}")"
 set +a
 
 export ACME_DIRECTORY="${ACME_DIRECTORY:-https://acme-v02.api.letsencrypt.org/directory}"

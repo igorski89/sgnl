@@ -16,7 +16,8 @@ set -euo pipefail
 source "$(dirname "$0")/../lib/instance.sh"
 cd "$(dirname "$0")/.."
 
-source "${SECRETS_FILE:-.kamal/secrets}"
+# Only the secrets this needs: another one that isn't there yet (e.g. the vault organisation's key) mustn't stop it.
+eval "$(grep -E '^(STALWART_RECOVERY_ADMIN)=' "${SECRETS_FILE:-.kamal/secrets}")"
 export STALWART_URL=${STALWART_URL:-https://mail.$SGNL_APPS_DOMAIN}
 ADMIN=${STALWART_RECOVERY_ADMIN%%:*}
 export STALWART_PASSWORD=${STALWART_RECOVERY_ADMIN#*:}
