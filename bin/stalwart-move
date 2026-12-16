@@ -1,0 +1,619 @@
+#!/usr/bin/env python3
+"""Copies what lives only on one Stalwart mail server into another one: used to move a mail
+server to another Stalwart build that can't open its data store (Stalwart ties a store to the
+edition that created it; docs/DEPLOY.md, "Moving the mail server's data").
+
+    stalwart-move copy   <old-url> <new-url> <domain>   # copy, then compare
+    stalwart-move verify <old-url> <new-url> <domain>   # compare only; exit 1 on a difference
+
+The new server must already have the same accounts (stalwart/plan.ndjson made them). Run it
+again after a failure: what is already there is matched, not copied twice.
+
+Environment: STALWART_ADMIN=<user>:<password> (the recovery admin; STALWART_NEW_ADMIN if the
+new server's differs). Never on the command line. Plain Python 3, no packages: it runs in a
+container on the servers' Docker network (http://<container>:8080).
+
+Copied, per account (people and shared mailboxes), acting as the account:
+  mail folders (tree, roles, subscriptions) and every message with its flags and date;
+  calendars and their events (no invitation is sent), address books and contacts;
+  mail filters (Sieve) and which one is active; the out-of-office reply; sender identities;
+  sharing of folders, calendars and address books.
+And, as the admin: aliases, shared-mailbox members, quotas, descriptions, locale and time
+zone, whether the person may log in.
+Not copied (listed by verify): app passwords and API keys (their secrets can't be read; API
+keys are made new by bin/stalwart-mcp-api-key), sessions, push subscriptions, the search
+index (the server rebuilds it).
+"""
+import base64
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+CORE = "urn:ietf:params:jmap:core"
+MAIL = "urn:ietf:params:jmap:mail"
+SHARE = "urn:ietf:params:jmap:mail:share"
+CAL = "urn:ietf:params:jmap:calendars"
+CARD = "urn:ietf:params:jmap:contacts"
+SIEVE = "urn:ietf:params:jmap:sieve"
+VAC = "urn:ietf:params:jmap:vacationresponse"
+SUB = "urn:ietf:params:jmap:submission"
+ADMIN = "urn:stalwart:jmap"
+# Account fields copied as they are (memberGroupIds is mapped by name). Not: id, name,
+# @type, domainId (the plan's), roles and credentials (the plan's and the key scripts').
+ACCOUNT_FIELDS = ["description", "aliases", "quotas", "locale", "timeZone", "permissions"]
+# Set by the server: never sent when creating.
+EVENT_SERVER = {"id", "calendarIds", "blobId", "baseEventId", "utcStart", "utcEnd", "isDraft",
+                "isOrigin", "mayInviteSelf", "mayInviteOthers", "hideAttendees", "created", "updated"}
+CARD_SERVER = {"id", "addressBookIds", "blobId", "created", "updated"}
+
+
+class Failed(Exception):
+    pass
+
+
+def fail(msg):
+    raise Failed(msg)
+
+
+class Server:
+    def __init__(self, url, admin):
+        self.url = url.rstrip("/")
+        if ":" not in admin:
+            fail("STALWART_ADMIN must be <user>:<password>")
+        self.admin, self.password = admin.split(":", 1)
+        self.sessions = {}
+
+    def _auth(self, login):
+        user = f"{login}%{self.admin}" if login else self.admin
+        return "Basic " + base64.b64encode(f"{user}:{self.password}".encode()).decode()
+
+    def _local(self, url):
+        # The session's URLs carry the public name; inside the network only ours works.
+        p = urllib.parse.urlsplit(url)
+        return self.url + p.path + (("?" + p.query) if p.query else "")
+
+    def http(self, method, url, login=None, body=None, ctype=None):
+        req = urllib.request.Request(url, data=body, method=method)
+        req.add_header("Authorization", self._auth(login))
+        # The servers read the client's address from this header (the proxy's, stalwart/plan.ndjson
+        # Http.clientIpSource); a direct call inside the network has to bring it.
+        req.add_header("X-Forwarded-For", "10.0.0.1")   # not loopback: refused as a forwarded address
+        if ctype:
+            req.add_header("Content-Type", ctype)
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            fail(f"{method} {self.url}{urllib.parse.urlsplit(url).path} as {login or 'admin'}: HTTP {e.code} {e.read()[:300]!r}")
+
+    def session(self, login=None):
+        if login not in self.sessions:
+            s = json.loads(self.http("GET", self.url + "/jmap/session", login))
+            if "accounts" not in s:
+                fail(f"no JMAP session as {login}")
+            self.sessions[login] = s
+        return self.sessions[login]
+
+    def call(self, login, using, calls):
+        s = self.session(login)
+        body = json.dumps({"using": [CORE] + using, "methodCalls": calls}).encode()
+        out = json.loads(self.http("POST", self._local(s["apiUrl"]), login, body, "application/json"))
+        for name, args, tag in out["methodResponses"]:
+            if name == "error":
+                fail(f"{tag} as {login or 'admin'}: {args}")
+        return [args for _, args, _ in out["methodResponses"]]
+
+    def one(self, login, using, method, args):
+        return self.call(login, using, [[method, args, "0"]])[0]
+
+    def get_all(self, login, using, obj, acc, props=None, **query):
+        """Every object of a type in an account (paged query, then get)."""
+        ids, pos = [], 0
+        while True:
+            q = self.one(login, using, f"{obj}/query", {"accountId": acc, "position": pos, "limit": 500, **query})
+            ids += q["ids"]
+            pos += len(q["ids"])
+            if not q["ids"] or ("total" in q and pos >= q["total"]):
+                break
+        out = []
+        for i in range(0, len(ids), 200):
+            args = {"accountId": acc, "ids": ids[i:i + 200]}
+            if props is not None:
+                args["properties"] = props
+            out += self.one(login, using, f"{obj}/get", args)["list"]
+        return out
+
+    def get_list(self, login, using, obj, acc, props=None):
+        """Every object of a type that has no /query (Mailbox and the like answer get with ids null)."""
+        args = {"accountId": acc, "ids": None}
+        if props is not None:
+            args["properties"] = props
+        return self.one(login, using, f"{obj}/get", args)["list"]
+
+    def set(self, login, using, obj, acc, what, **extra):
+        r = self.one(login, using, f"{obj}/set", {"accountId": acc, **{k: v for k, v in what.items() if v}, **extra})
+        bad = {k: r.get(k) for k in ("notCreated", "notUpdated", "notDestroyed") if r.get(k)}
+        if bad:
+            fail(f"{obj}/set as {login or 'admin'}: {bad}")
+        return r
+
+    def download(self, login, acc, blob):
+        url = self.session(login)["downloadUrl"]
+        url = url.replace("{accountId}", acc).replace("{blobId}", blob).replace("{type}", "application/octet-stream").replace("{name}", "blob")
+        return self.http("GET", self._local(url), login)
+
+    def upload(self, login, acc, data, ctype):
+        url = self.session(login)["uploadUrl"].replace("{accountId}", acc)
+        return json.loads(self.http("POST", self._local(url), login, data, ctype))["blobId"]
+
+
+# ---- accounts (as the admin) --------------------------------------------------------------
+
+def accounts(srv):
+    acc = srv.session()["primaryAccounts"].get(ADMIN) or next(iter(srv.session()["accounts"]))
+    out = srv.get_all(None, [ADMIN], "x:Account", acc)
+    return acc, {a["name"]: a for a in out}
+
+
+def domains(srv, acc):
+    """id -> name: aliases point at a domain by id, and the ids differ between the servers."""
+    return {d["id"]: d["name"] for d in srv.get_list(None, [ADMIN], "x:Domain", acc, ["id", "name"])}
+
+
+def comparable(a, dom, ids):
+    """An account's copied fields with every id replaced by a name (domains, groups)."""
+    out = {f: a.get(f) for f in ACCOUNT_FIELDS}
+    out["aliases"] = sorted(json.dumps({**x, "domainId": dom.get(x.get("domainId"))}, sort_keys=True)
+                            for x in (a.get("aliases") or {}).values())
+    out["memberGroupIds"] = sorted(ids[g] for g in (a.get("memberGroupIds") or {}))
+    return out
+
+
+def copy_accounts(old, new, report):
+    oacc, o = accounts(old)
+    nacc, n = accounts(new)
+    missing = sorted(set(o) - set(n))
+    if missing:
+        fail(f"missing on the new server (stalwart/plan.ndjson): {', '.join(missing)}")
+    od, nd = domains(old, oacc), domains(new, nacc)
+    nd_by = {v: k for k, v in nd.items()}
+    oid = {a["id"]: name for name, a in o.items()}
+    nidn = {a["id"]: name for name, a in n.items()}
+    update = {}
+    for name, a in o.items():
+        want, have = comparable(a, od, oid), comparable(n[name], nd, nidn)
+        patch = {f: a[f] for f in ACCOUNT_FIELDS if f in a and f not in ("aliases", "permissions") and want[f] != have[f]}
+        if want["aliases"] != have["aliases"]:
+            patch["aliases"] = {str(i): {**x, "domainId": nd_by[od[x["domainId"]]]}
+                                for i, x in enumerate((a.get("aliases") or {}).values())}
+        if want["memberGroupIds"] != have["memberGroupIds"]:
+            patch["memberGroupIds"] = {n[g]["id"]: True for g in want["memberGroupIds"]}
+        if patch:
+            update[n[name]["id"]] = patch
+            report.append(f"account {name}: {', '.join(sorted(patch))}")
+    if update:
+        new.set(None, [ADMIN], "x:Account", nacc, {"update": update})
+
+
+def logins(srv, domain):
+    """name -> (login to act as, its accountId of that account). A shared mailbox (group)
+    can't be acted as: through one of its members, whose session lists it."""
+    _, accs = accounts(srv)
+    out = {}
+    people = {n: a for n, a in accs.items() if a.get("@type") == "User"}
+    for name in people:
+        login = f"{name}@{domain}"
+        try:
+            out[name] = (login, srv.session(login)["primaryAccounts"][MAIL])
+        except (Failed, KeyError) as e:
+            # Fine for a machine account without mail (the relay, the gateway); a person with
+            # mail (e.g. one whose login is switched off) can't be skipped.
+            if people[name].get("usedDiskQuota"):
+                fail(f"{name} has mail but no session on {srv.url} ({e})")
+            out[name] = None
+    for name, a in accs.items():
+        if a.get("@type") != "Group":
+            continue
+        members = [p for p, pa in people.items() if a["id"] in (pa.get("memberGroupIds") or {})]
+        found = None
+        for m in members:
+            if not out.get(m):
+                continue
+            s = srv.session(out[m][0])
+            ids = [i for i, x in s["accounts"].items() if x["name"] in (name, f"{name}@{domain}")]
+            if ids:
+                found = (out[m][0], ids[0])
+                break
+        if found:
+            out[name] = found
+        else:
+            out[name] = None   # no member: verify says so (its content can't be reached)
+    return out
+
+
+# ---- mail ---------------------------------------------------------------------------------
+
+MBOX_PROPS = ["id", "name", "parentId", "role", "sortOrder", "isSubscribed", "totalEmails", "unreadEmails"]
+
+
+def paths(boxes):
+    by = {b["id"]: b for b in boxes}
+
+    def path(b):
+        p = [b["name"]]
+        while b.get("parentId"):
+            b = by[b["parentId"]]
+            p.insert(0, b["name"])
+        return "/".join(p)
+    return {b["id"]: path(b) for b in boxes}
+
+
+def map_mailboxes(old, new, ol, nl, oacc, nacc, create):
+    ob = old.get_list(ol, [MAIL], "Mailbox", oacc, MBOX_PROPS)
+    nb = new.get_list(nl, [MAIL], "Mailbox", nacc, MBOX_PROPS)
+    op, np_ = paths(ob), paths(nb)
+    nrole = {b["role"]: b["id"] for b in nb if b.get("role")}
+    npath = {p: i for i, p in np_.items()}
+    m = {}
+    for b in sorted(ob, key=lambda b: op[b["id"]].count("/")):
+        if b.get("role") and b["role"] in nrole:
+            m[b["id"]] = nrole[b["role"]]
+        elif op[b["id"]] in npath:
+            m[b["id"]] = npath[op[b["id"]]]
+        elif create:
+            c = {"name": b["name"], "parentId": m.get(b.get("parentId")), "sortOrder": b.get("sortOrder", 0),
+                 "isSubscribed": b.get("isSubscribed", True)}
+            if b.get("role"):
+                c["role"] = b["role"]
+            r = new.set(nl, [MAIL], "Mailbox", nacc, {"create": {"m": c}})
+            m[b["id"]] = r["created"]["m"]["id"]
+    return ob, op, m
+
+
+EMAIL_PROPS = ["id", "blobId", "mailboxIds", "keywords", "receivedAt", "size", "messageId"]
+
+
+def ekey(e):
+    return (e.get("receivedAt"), e.get("size"), tuple(e.get("messageId") or ()))
+
+
+def copy_mail(old, new, ol, nl, oacc, nacc, report):
+    _, op, m = map_mailboxes(old, new, ol, nl, oacc, nacc, True)
+    have = {ekey(e): e for e in new.get_all(nl, [MAIL], "Email", nacc, EMAIL_PROPS)}
+    added = fixed = 0
+    for e in old.get_all(ol, [MAIL], "Email", oacc, EMAIL_PROPS):
+        boxes = {m[b]: True for b in e["mailboxIds"]}
+        kw = e.get("keywords") or {}
+        there = have.get(ekey(e))
+        if there:
+            if there["mailboxIds"] != boxes or (there.get("keywords") or {}) != kw:
+                new.set(nl, [MAIL], "Email", nacc, {"update": {there["id"]: {"mailboxIds": boxes, "keywords": kw}}})
+                fixed += 1
+            continue
+        blob = new.upload(nl, nacc, old.download(ol, oacc, e["blobId"]), "message/rfc822")
+        r = new.one(nl, [MAIL], "Email/import", {"accountId": nacc, "emails": {"e": {
+            "blobId": blob, "mailboxIds": boxes, "keywords": kw, "receivedAt": e["receivedAt"]}}})
+        if r.get("notCreated"):
+            fail(f"Email/import as {nl}: {r['notCreated']}")
+        added += 1
+    if added or fixed:
+        report.append(f"  mail: {added} copied, {fixed} updated")
+
+
+# ---- calendars, contacts ------------------------------------------------------------------
+
+def copy_collection(old, new, ol, nl, oacc, nacc, cap, coll, item, link, server_props, report, **set_extra):
+    oc = old.get_list(ol, [cap], coll, oacc)
+    nc = new.get_list(nl, [cap], coll, nacc)
+    nby = {c["name"]: c["id"] for c in nc}
+    default_new = next((c["id"] for c in nc if c.get("isDefault")), None)
+    cm = {}
+    for c in oc:
+        if c["name"] in nby:
+            cm[c["id"]] = nby[c["name"]]
+        elif c.get("isDefault") and default_new:
+            cm[c["id"]] = default_new
+            new.set(nl, [cap], coll, nacc, {"update": {default_new: {"name": c["name"]}}})
+        else:
+            keep = {k: c[k] for k in ("name", "description", "color", "sortOrder", "isSubscribed", "isVisible") if k in c}
+            r = new.set(nl, [cap], coll, nacc, {"create": {"c": keep}})
+            cm[c["id"]] = r["created"]["c"]["id"]
+    have = {}
+    for x in new.get_all(nl, [cap], item, nacc):
+        have.setdefault(x.get("uid"), []).append(x)
+    added = 0
+    for x in old.get_all(ol, [cap], item, oacc):
+        if x.get("uid") in have:
+            continue
+        c = {k: v for k, v in x.items() if k not in server_props}
+        c[link] = {cm[i]: True for i in x[link]}
+        new.set(nl, [cap], item, nacc, {"create": {"x": c}}, **set_extra)
+        added += 1
+    if added:
+        report.append(f"  {item}: {added} copied")
+    return cm
+
+
+# ---- filters, out of office, identities, sharing ------------------------------------------
+
+def copy_sieve(old, new, ol, nl, oacc, nacc, report):
+    ns = {s["name"]: s for s in new.get_list(nl, [SIEVE], "SieveScript", nacc)}
+    active = None
+    for s in old.get_list(ol, [SIEVE], "SieveScript", oacc):
+        if s["name"] == "managed":   # the server's own, for the out-of-office reply (copied as such)
+            continue
+        data = old.download(ol, oacc, s["blobId"])
+        blob = new.upload(nl, nacc, data, "application/sieve")
+        if s["name"] in ns:
+            new.set(nl, [SIEVE], "SieveScript", nacc, {"update": {ns[s["name"]]["id"]: {"blobId": blob}}})
+            sid = ns[s["name"]]["id"]
+        else:
+            sid = new.set(nl, [SIEVE], "SieveScript", nacc, {"create": {"s": {"name": s["name"], "blobId": blob}}})["created"]["s"]["id"]
+            report.append(f"  filter {s['name']}: copied")
+        if s.get("isActive"):
+            active = sid
+    if active:
+        new.one(nl, [SIEVE], "SieveScript/set", {"accountId": nacc, "onSuccessActivateScript": active})
+
+
+def copy_vacation(old, new, ol, nl, oacc, nacc, report):
+    o = old.get_list(ol, [VAC], "VacationResponse", oacc)
+    if not o:
+        return
+    v = {k: x for k, x in o[0].items() if k != "id"}
+    if v.get("isEnabled") or v.get("textBody") or v.get("htmlBody") or v.get("subject"):
+        new.set(nl, [VAC], "VacationResponse", nacc, {"update": {"singleton": v}})
+        report.append(f"  out of office: copied (on: {bool(v.get('isEnabled'))})")
+
+
+ID_FIELDS = ("name", "email", "replyTo", "bcc", "textSignature", "htmlSignature")
+
+
+def copy_identities(old, new, ol, nl, oacc, nacc, report):
+    """By address: the new server makes one identity per address by itself; those are updated
+    to the old ones' values, and only extra ones (a second identity for an address) are created."""
+    ni = {}
+    for x in new.get_list(nl, [SUB], "Identity", nacc):
+        ni.setdefault(x.get("email"), []).append(x)
+    for i in old.get_list(ol, [SUB], "Identity", oacc):
+        want = {k: i.get(k) for k in ID_FIELDS}
+        pool = ni.get(i.get("email")) or []
+        if pool:
+            x = pool.pop(0)
+            diff = {k: v for k, v in want.items() if x.get(k) != v and k != "email"}
+            if diff:
+                new.set(nl, [SUB], "Identity", nacc, {"update": {x["id"]: diff}})
+        else:
+            new.set(nl, [SUB], "Identity", nacc, {"create": {"i": want}})
+            report.append(f"  identity {i.get('name')} <{i.get('email')}>: copied")
+
+
+def copy_shares(old, new, ol, nl, oacc, nacc, cap, obj, idmap, accmap, report):
+    """shareWith maps an account id to rights; the ids differ between the servers."""
+    o = {x["id"]: x.get("shareWith") for x in old.get_list(ol, [cap, SHARE] if obj == "Mailbox" else [cap], obj, oacc, ["id", "shareWith"])}
+    n = {x["id"]: x.get("shareWith") for x in new.get_list(nl, [cap, SHARE] if obj == "Mailbox" else [cap], obj, nacc, ["id", "shareWith"])}
+    upd = {}
+    for oid, sw in o.items():
+        if not sw or oid not in idmap:
+            continue
+        want = {accmap[a]: r for a, r in sw.items() if a in accmap}
+        if want != n.get(idmap[oid]):
+            upd[idmap[oid]] = {"shareWith": want}
+    if upd:
+        new.set(nl, [cap, SHARE] if obj == "Mailbox" else [cap], obj, nacc, {"update": upd})
+        report.append(f"  {obj} sharing: {len(upd)} updated")
+
+
+# ---- compare ------------------------------------------------------------------------------
+
+def strip(x, drop):
+    return {k: v for k, v in x.items() if k not in drop}
+
+
+DAV_VOLATILE = ("DTSTAMP", "LAST-MODIFIED", "PRODID", "CREATED", "REV")
+
+
+def dav_items(srv, login, kind, owner):
+    """{collection name: {UID: the raw .ics/.vcf, unfolded, without server-set lines}} over DAV."""
+    home = f"{srv.url}/dav/{kind}/{urllib.parse.quote(owner)}/"
+    body = (b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/>'
+            b'</d:prop></d:propfind>')
+
+    def propfind(url):
+        req = urllib.request.Request(url, data=body, method="PROPFIND")
+        req.add_header("Authorization", srv._auth(login))
+        req.add_header("X-Forwarded-For", "10.0.0.1")
+        req.add_header("Depth", "1")
+        req.add_header("Content-Type", "application/xml")
+        with urllib.request.urlopen(req, timeout=120) as r:
+            root = ET.fromstring(r.read())
+        out = []
+        for resp in root.findall("{DAV:}response"):
+            href = urllib.parse.unquote(resp.findtext("{DAV:}href"))
+            name = resp.findtext(".//{DAV:}displayname") or ""
+            coll = resp.find(".//{DAV:}resourcetype/{DAV:}collection") is not None
+            out.append((href, name, coll))
+        return out
+
+    result = {}
+    base = urllib.parse.urlsplit(home).path
+    for href, name, coll in propfind(home):
+        if not coll or urllib.parse.quote(href) == base or href == urllib.parse.unquote(base):
+            continue
+        items = {}
+        for ih, _, icoll in propfind(srv.url + urllib.parse.quote(href)):
+            if icoll:
+                continue
+            raw = srv.http("GET", srv.url + urllib.parse.quote(ih), login).decode("utf-8", "replace")
+            lines = raw.replace("\r\n ", "").replace("\n ", "").splitlines()
+            uid = next((l[4:] for l in lines if l.startswith("UID:")), ih)
+            # SCHEDULE-STATUS: the server's note that an invitation was delivered once (a copy sends none).
+            items[uid] = sorted(re.sub(r";SCHEDULE-STATUS=[^;:]*", "", l) for l in lines
+                                if l and not l.split(";")[0].split(":")[0] in DAV_VOLATILE)
+        result[name or href.rstrip("/").rsplit("/", 1)[-1]] = items
+    return result
+
+
+def shares(srv, login, acc, cap, obj, names, ids):
+    """{collection name: {account name: rights}}"""
+    using = [cap, SHARE] if obj == "Mailbox" else [cap]
+    out = {}
+    for x in srv.get_list(login, using, obj, acc, ["id", "shareWith"] + ([] if obj == "Mailbox" else ["name"])):
+        if x.get("shareWith"):
+            out[names.get(x["id"], x.get("name"))] = {ids.get(k, k): v for k, v in x["shareWith"].items()}
+    return out
+
+
+def verify(old, new, domain):
+    diffs = []
+    oacc, o = accounts(old)
+    nacc, n = accounts(new)
+    od, nd = domains(old, oacc), domains(new, nacc)
+    oid = {a["id"]: name for name, a in o.items()}
+    nidn = {a["id"]: name for name, a in n.items()}
+    for name, a in o.items():
+        if name not in n:
+            diffs.append(f"{name}: missing")
+            continue
+        want, have = comparable(a, od, oid), comparable(n[name], nd, nidn)
+        for f in want:
+            if want[f] != have[f]:
+                diffs.append(f"{name}: {f} differs")
+        oc = [c.get("@type") for c in (a.get("credentials") or {}).values()]
+        if "AppPassword" in oc:
+            diffs.append(f"{name}: has {oc.count('AppPassword')} app password(s) on the old server: they must be made new")
+    ol_, nl_ = logins(old, domain), logins(new, domain)
+    # session account id -> account name, on each server
+    oan = {v[1]: k for k, v in ol_.items() if v}
+    nan = {v[1]: k for k, v in nl_.items() if v}
+    for name in sorted(o):
+        if ol_.get(name) is None:
+            if o[name].get("@type") == "Group":
+                diffs.append(f"{name}: no member to read it through (shared mailbox with nobody in it)")
+            continue
+        if nl_.get(name) is None:
+            diffs.append(f"{name}: can't be read on the new server")
+            continue
+        (ol, oacc_), (nl, nacc_) = ol_[name], nl_[name]
+        owner = f"{name}@{domain}"
+        ob = old.get_list(ol, [MAIL], "Mailbox", oacc_, MBOX_PROPS)
+        nb = new.get_list(nl, [MAIL], "Mailbox", nacc_, MBOX_PROPS)
+        opath, npath = paths(ob), paths(nb)
+        oc = {opath[b["id"]]: (b["totalEmails"], b["unreadEmails"], b.get("isSubscribed")) for b in ob}
+        nc = {npath[b["id"]]: (b["totalEmails"], b["unreadEmails"], b.get("isSubscribed")) for b in nb}
+        for p in sorted(set(oc) | set(nc)):
+            if oc.get(p) != nc.get(p) and (oc.get(p) or (0, 0, None))[:2] != (0, 0):
+                diffs.append(f"{name}: folder {p}: old {oc.get(p)}, new {nc.get(p)} (total, unread, subscribed)")
+        oe = sorted((ekey(e), tuple(sorted(e.get("keywords") or {})), tuple(sorted(opath[m] for m in e["mailboxIds"])))
+                    for e in old.get_all(ol, [MAIL], "Email", oacc_, EMAIL_PROPS))
+        ne = sorted((ekey(e), tuple(sorted(e.get("keywords") or {})), tuple(sorted(npath[m] for m in e["mailboxIds"])))
+                    for e in new.get_all(nl, [MAIL], "Email", nacc_, EMAIL_PROPS))
+        if oe != ne:
+            diffs.append(f"{name}: messages differ (or their flags or folders): old {len(oe)}, new {len(ne)}")
+        if shares(old, ol, oacc_, MAIL, "Mailbox", opath, oan) != shares(new, nl, nacc_, MAIL, "Mailbox", npath, nan):
+            diffs.append(f"{name}: folder sharing differs")
+        for cap, coll, item, link, drop, kind in ((CAL, "Calendar", "CalendarEvent", "calendarIds", EVENT_SERVER, "cal"),
+                                                  (CARD, "AddressBook", "ContactCard", "addressBookIds", CARD_SERVER, "card")):
+            ocn = {c["id"]: c["name"] for c in old.get_list(ol, [cap], coll, oacc_)}
+            ncn = {c["id"]: c["name"] for c in new.get_list(nl, [cap], coll, nacc_)}
+            if sorted(ocn.values()) != sorted(ncn.values()) and ocn:
+                diffs.append(f"{name}: {coll} list: old {sorted(ocn.values())}, new {sorted(ncn.values())}")
+            if shares(old, ol, oacc_, cap, coll, ocn, oan) != shares(new, nl, nacc_, cap, coll, ncn, nan):
+                diffs.append(f"{name}: {coll} sharing differs")
+            ox = {x.get("uid"): (strip(x, drop), sorted(ocn[i] for i in x[link])) for x in old.get_all(ol, [cap], item, oacc_)}
+            nx = {x.get("uid"): (strip(x, drop), sorted(ncn[i] for i in x[link])) for x in new.get_all(nl, [cap], item, nacc_)}
+            if set(ox) != set(nx):
+                diffs.append(f"{name}: {item}: old {len(ox)}, new {len(nx)}")
+            for uid in set(ox) & set(nx):
+                if ox[uid] != nx[uid]:
+                    keys = sorted(k for k in set(ox[uid][0]) | set(nx[uid][0]) if ox[uid][0].get(k) != nx[uid][0].get(k))
+                    diffs.append(f"{name}: {item} {uid}: differs in {', '.join(keys) or 'its ' + coll}")
+            if ox:
+                ofiles = {u: f for c in dav_items(old, ol, kind, owner).values() for u, f in c.items()}
+                nfiles = {u: f for c in dav_items(new, nl, kind, owner).values() for u, f in c.items()}
+                for uid in sorted(set(ofiles) | set(nfiles)):
+                    if ofiles.get(uid) != nfiles.get(uid):
+                        # Field names only: what people wrote stays out of the output.
+                        a_, b_ = set(ofiles.get(uid) or []), set(nfiles.get(uid) or [])
+                        f = sorted({re.split("[;:]", l, 1)[0] for l in a_ ^ b_})
+                        diffs.append(f"{name}: {kind} file {uid}: differs in {', '.join(f)}"
+                                     + ("" if uid in ofiles and uid in nfiles else " (only on one server)"))
+        os_ = sorted((s["name"], bool(s.get("isActive")), old.download(ol, oacc_, s["blobId"]))
+                     for s in old.get_list(ol, [SIEVE], "SieveScript", oacc_) if s["name"] != "managed")
+        ns_ = sorted((s["name"], bool(s.get("isActive")), new.download(nl, nacc_, s["blobId"]))
+                     for s in new.get_list(nl, [SIEVE], "SieveScript", nacc_) if s["name"] != "managed")
+        if os_ != ns_:
+            diffs.append(f"{name}: mail filters differ")
+        ov = [strip(v, {"id"}) for v in old.get_list(ol, [VAC], "VacationResponse", oacc_)]
+        nv = [strip(v, {"id"}) for v in new.get_list(nl, [VAC], "VacationResponse", nacc_)]
+        if ov and ov != nv and (ov[0].get("isEnabled") or ov[0].get("textBody")):
+            diffs.append(f"{name}: out of office differs")
+        oi = sorted(json.dumps({k: i.get(k) for k in ID_FIELDS}, sort_keys=True) for i in old.get_list(ol, [SUB], "Identity", oacc_))
+        ni = sorted(json.dumps({k: i.get(k) for k in ID_FIELDS}, sort_keys=True) for i in new.get_list(nl, [SUB], "Identity", nacc_))
+        if oi != ni:
+            diffs.append(f"{name}: sender identities differ")
+    return diffs
+
+
+def main():
+    if len(sys.argv) != 5 or sys.argv[1] not in ("copy", "verify"):
+        sys.exit(__doc__)
+    admin = os.environ.get("STALWART_ADMIN") or fail("STALWART_ADMIN is not set")
+    old = Server(sys.argv[2], admin)
+    new = Server(sys.argv[3], os.environ.get("STALWART_NEW_ADMIN") or admin)
+    domain = sys.argv[4]
+    if sys.argv[1] == "copy":
+        report = []
+        copy_accounts(old, new, report)
+        new.sessions.clear()
+        ol_, nl_ = logins(old, domain), logins(new, domain)
+        _, o = accounts(old)
+        _, n = accounts(new)
+        accmap = {}
+        for name in o:
+            if ol_.get(name) and nl_.get(name):
+                accmap[ol_[name][1]] = nl_[name][1]
+        for name in sorted(o, key=lambda x: o[x].get("@type") != "User"):
+            if not ol_.get(name) or not nl_.get(name):
+                if o[name].get("@type") == "Group" or nl_.get(name) != ol_.get(name):
+                    report.append(f"{name}: skipped (no mail session on one of the servers)")
+                continue
+            (ol, oacc), (nl, nacc) = ol_[name], nl_[name]
+            report.append(f"{name}:")
+            copy_mail(old, new, ol, nl, oacc, nacc, report)
+            calmap = copy_collection(old, new, ol, nl, oacc, nacc, CAL, "Calendar", "CalendarEvent", "calendarIds",
+                                     EVENT_SERVER, report, sendSchedulingMessages=False)
+            bookmap = copy_collection(old, new, ol, nl, oacc, nacc, CARD, "AddressBook", "ContactCard", "addressBookIds",
+                                      CARD_SERVER, report)
+            copy_sieve(old, new, ol, nl, oacc, nacc, report)
+            copy_vacation(old, new, ol, nl, oacc, nacc, report)
+            copy_identities(old, new, ol, nl, oacc, nacc, report)
+            _, _, mboxmap = map_mailboxes(old, new, ol, nl, oacc, nacc, False)
+            copy_shares(old, new, ol, nl, oacc, nacc, MAIL, "Mailbox", mboxmap, accmap, report)
+            copy_shares(old, new, ol, nl, oacc, nacc, CAL, "Calendar", calmap, accmap, report)
+            copy_shares(old, new, ol, nl, oacc, nacc, CARD, "AddressBook", bookmap, accmap, report)
+        # Last: whether a person may log in (a switched-off login would have stopped the copy).
+        oacc, o = accounts(old)
+        nacc, n = accounts(new)
+        upd = {n[k]["id"]: {"permissions": a["permissions"]} for k, a in o.items()
+               if k in n and "permissions" in a and a["permissions"] != n[k].get("permissions")
+               and (n[k].get("permissions") or {}).get("@type") == "Inherit"}   # machine accounts: the key scripts' own
+        if upd:
+            new.set(None, [ADMIN], "x:Account", nacc, {"update": upd})
+            report.append(f"logins switched as on the old server: {len(upd)}")
+        print("\n".join(report))
+    diffs = verify(old, new, domain)
+    print("\n".join(diffs) if diffs else "verify: the same on both servers")
+    sys.exit(1 if [d for d in diffs if "must be made new" not in d] else 0)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Failed as e:
+        sys.exit(f"stalwart-move: {e}")

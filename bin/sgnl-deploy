@@ -51,6 +51,15 @@ deploy_one() {
   local app=$1 cfg=config/deploy.$1.yml host path
   [[ -f $cfg ]] || { echo "no $cfg" >&2; return 1; }
   has_app "$app" || { echo "$SGNL_INSTANCE doesn't run $app (SGNL_APPS in its sgnl.env)" >&2; return 1; }
+  if [[ $app == stalwart ]]; then
+    # A deploy never changes the mail server's volume: a new one would start empty, and another
+    # Stalwart edition can't open the old one. That's a move (bin/stalwart-move-server).
+    local run want
+    run=$(ssh -n "root@$SGNL_HOST" "c=\$(docker ps -q -f label=service=sgnl-stalwart -f label=role=web | head -1); [ -n \"\$c\" ] && docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/var/lib/stalwart\"}}{{.Name}}{{end}}{{end}}' \$c" || true)
+    want=$(grep -o '[A-Za-z0-9_.-]*:/var/lib/stalwart' "$cfg" | head -1 | cut -d: -f1)
+    [[ -z $run || $run == "$want" ]] || {
+      echo "the mail server runs on volume $run, the config names $want: that's a move, not a deploy (bin/stalwart-move-server, docs/DEPLOY.md)" >&2; return 1; }
+  fi
   echo "==> $app ($(git rev-parse --short HEAD))"
   # Accessory-only configs (plain vendor images, e.g. dashy): restart the
   # accessories behind the proxy (the app; databases are left alone).

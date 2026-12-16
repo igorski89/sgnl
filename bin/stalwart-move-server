@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# Moves the mail server to a Stalwart build that can't open its data store (another edition:
+# Stalwart ties a store to the edition that created it). Once per server. Before: the config
+# names the new image (docker/stalwart/Dockerfile) and a NEW volume (config/deploy.stalwart.yml);
+# the old server still runs on its own. docs/DEPLOY.md, "Moving the mail server's data".
+#
+#   bin/stalwart-move-server --instance <name> --prepare     # mail keeps running: build and pull
+#        the images, start the new image once on the server, compare the old server with
+#        itself (every read the copy will do, on the real mailboxes), check the queue
+#   bin/stalwart-move-server --instance <name>               # the move (mail stops for minutes)
+#   bin/stalwart-move-server --instance <name> --copy-only   # after a failure: copy again, then on
+#
+# The move: save the old image as a file (Kamal prunes old ones); stop the old server and
+# snapshot its volume; set up the new one (bin/sgnl-install stalwart); start the old one next
+# to it, unreachable from outside, and copy and compare (bin/stalwart-move); only then the
+# relay's password and the gateway's keys (until then incoming mail waits in AWS: retried,
+# then replayable, aws/README.md), and the gateway with them; the old container away.
+# The old volume is never written to; it stays, with the snapshot and the image file.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source lib/instance.sh
+DEV=""; [[ ${SGNL_ENV:-} != dev ]] || DEV=1
+if [[ -n $DEV && $(ssh -G "$SGNL_HOST" 2>/dev/null | awk '$1=="hostname"{print $2}') != 127.0.0.1 ]]; then
+  echo "stalwart-move-server: $SGNL_HOST is not a dev VM's alias (127.0.0.1)" >&2; exit 1
+fi
+HOST=root@$SGNL_HOST
+die() { echo "stalwart-move-server: $*" >&2; exit 1; }
+[[ $(bin/sgnl-secret --store) != dummy ]] || die "refusing fake secrets (SGNL_SECRET_STORE=dummy)"
+[[ -n ${SGNL_INSTALL_ENV:-} ]] || SGNL_INSTALL_ENV=1 exec bin/sgnl-env "$0" "$@"
+has_app stalwart || die "this instance has no mail server"
+
+MODE=${1:-move}
+case $MODE in move|--prepare|--copy-only) ;; *) die "usage: --instance <name> [--prepare|--copy-only]" ;; esac
+on() { ssh -n "$HOST" "$@"; }
+step() { printf '\n== [%ss] %s\n' "$SECONDS" "$*"; }
+# The secrets as they are in the store now, not as this script read them at its start (the
+# keys change halfway through): without the copies bin/sgnl-env put in the environment.
+fresh() { local u=() v; for v in $(compgen -e | grep '^SGNL_SECRET_' || true); do u+=(-u "$v"); done; env "${u[@]}" -u SGNL_INSTALL_ENV "$@"; }
+admin() { eval "$(grep -E '^STALWART_RECOVERY_ADMIN=' "${SECRETS_FILE:-.kamal/secrets}")"; printf '%s' "$STALWART_RECOVERY_ADMIN"; }
+STATE=/root/.sgnl-mail-move   # root-only, on the server: what the copy needs, and the credentials while it runs
+PY=python:3.13-alpine CURL=curlimages/curl:8.10.1
+
+cfg=(-c config/deploy.stalwart.yml); [[ -z $DEV ]] || cfg+=(-d dev)
+newvol=$(bin/sgnl-env kamal config "${cfg[@]}" 2>/dev/null | grep -o '[A-Za-z0-9_.-]*:/var/lib/stalwart' | head -1 | cut -d: -f1)
+[[ -n $newvol ]] || die "can't read the mail volume from the config"
+base=$(sed -n 's/^ARG STALWART_IMAGE=//p' docker/stalwart/Dockerfile)
+
+tool() { # <mode> <old-url> <new-url>: bin/stalwart-move in a container on the servers' network
+  local rc=0
+  on "install -d -m 700 $STATE"
+  printf 'STALWART_ADMIN=%s\n' "$(admin)" | ssh "$HOST" "umask 077; cat > $STATE/env"
+  ssh "$HOST" "cat > $STATE/stalwart-move" < bin/stalwart-move
+  on "docker run --rm --network kamal --env-file $STATE/env -v $STATE/stalwart-move:/stalwart-move:ro $PY \
+        python -I /stalwart-move $1 $2 $3 $SGNL_DOMAIN" || rc=$?
+  on "rm -f $STATE/env"
+  return $rc
+}
+
+if [[ $MODE == --copy-only ]]; then
+  eval "$(on "cat $STATE/state")"   # OLDIMG, OLDVOL
+  [[ $newvol != "$OLDVOL" ]] || die "the config names the old volume again"
+else
+  old=$(on "docker ps -q -f label=service=sgnl-stalwart -f label=role=web" | head -1)
+  [[ -n $old ]] || die "no mail server is running (nothing to move from)"
+  OLDIMG=$(on "docker inspect -f '{{.Config.Image}}' $old")
+  OLDVOL=$(on "docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/var/lib/stalwart\"}}{{.Name}}{{end}}{{end}}' $old")
+  [[ $newvol != "$OLDVOL" ]] || die "the config names the running volume ($OLDVOL): a move needs a new one (config/deploy.stalwart.yml)"
+  ! on "docker volume inspect $newvol >/dev/null 2>&1" || die "volume $newvol already exists (a move that stopped halfway? --copy-only; or remove it by name)"
+  a=$(admin)
+  q=$(STALWART_URL="https://mail.$SGNL_APPS_DOMAIN" STALWART_USER=${a%%:*} STALWART_PASSWORD=${a#*:} \
+      stalwart-cli query QueuedMessage --json) || die "can't read the old server's outbound queue"
+  unset a
+  queued=$(grep -c . <<<"$q" || true)
+  echo "old: $OLDIMG on volume $OLDVOL"
+  echo "new: $base on volume $newvol"
+  echo "outbound mail waiting on the old server: $queued"
+
+  if [[ $MODE == --prepare ]]; then
+    step "the new image: built, on the server, started once there"
+    if [[ -z $(git status --porcelain) ]]; then
+      log=$(mktemp)
+      { bin/sgnl-env kamal build push "${cfg[@]}" && bin/sgnl-env kamal build pull "${cfg[@]}"; } >"$log" 2>&1 ||
+        { grep -v DEBUG "$log" | tail -15 >&2; rm -f "$log"; die "building or pulling the new image failed"; }
+      rm -f "$log"; echo "  built and on the server"
+    else
+      echo "  not built ahead: uncommitted changes (each Kamal call names the image differently then)"
+    fi
+    on "docker pull -q '$base' >/dev/null && docker run --rm '$base' --version | sed 's/^/  version: /'
+        for i in alpine $PY $CURL; do docker pull -q \$i >/dev/null; done; echo '  helper images pulled'"
+    step "the old server compared with itself (read-only: every read the copy will do)"
+    tool verify http://sgnl-stalwart:8080 http://sgnl-stalwart:8080 || die "the comparison of the old server with itself failed (above)"
+    echo "ready; outbound queue: $queued (must be 0 at the move)"
+    exit 0
+  fi
+  [[ $queued == 0 ]] || die "outbound mail is still waiting on the old server; wait for it to go out"
+
+  step "1. the old image saved as a file, the old server stopped, its volume snapshot"
+  # A file, not just another tag: Kamal's clean-up after the next deploy removes the service's
+  # unused images whatever they're called.
+  on "set -e; install -d -m 700 $STATE; docker save -o $STATE/old-image.tar '$OLDIMG'
+      printf 'OLDIMG=%q\nOLDVOL=%q\n' '$OLDIMG' '$OLDVOL' > $STATE/state; ls -la $STATE/old-image.tar"
+  bin/sgnl-env kamal app stop "${cfg[@]}" >/dev/null
+  snap=/root/$OLDVOL-before-move-$(date +%Y%m%d-%H%M).tgz
+  on "docker run --rm -v $OLDVOL:/v:ro -v /root:/out alpine tar czf /out/${snap#/root/} -C /v . && ls -la $snap"
+
+  step "2. the new server: settings, mailboxes, certificate"
+  bin/sgnl-install --instance "$SGNL_INSTANCE" stalwart
+fi
+
+step "3. the old server next to the new one (not published, not proxied), for the copy"
+on "docker rm -f sgnl-stalwart-old >/dev/null 2>&1 || true"
+ssh "$HOST" bash -s -- "$OLDIMG" "$OLDVOL" "$newvol" "$CURL" <<'EOF'
+set -euo pipefail
+img=$1 oldvol=$2 newvol=$3 curl=$4
+docker image inspect "$img" >/dev/null 2>&1 || docker load -q -i /root/.sgnl-mail-move/old-image.tar
+new=$(docker ps -q -f label=service=sgnl-stalwart -f label=role=web | head -1)
+[[ -n $new ]] || { echo "the new mail server isn't running" >&2; exit 1; }
+envf=$(mktemp); chmod 600 "$envf"; trap 'rm -f "$envf"' EXIT
+# The new one's environment and mounts, with the old image and volume.
+docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$new" | grep -v '^$' > "$envf"
+args=()
+while read -r m; do [[ -n $m ]] && args+=(-v "${m/#$newvol:/$oldvol:}"); done \
+  < <(docker inspect -f '{{range .HostConfig.Binds}}{{println .}}{{end}}' "$new")
+printf '%s\n' "${args[@]}" | grep -q -- "^$oldvol:" || { echo "the old volume isn't among the mounts" >&2; exit 1; }
+docker run -d --name sgnl-stalwart-old --network kamal --env-file "$envf" "${args[@]}" "$img" >/dev/null
+for i in $(seq 1 90); do
+  docker run --rm --network kamal "$curl" -sf -H 'X-Forwarded-For: 10.0.0.1' \
+    http://sgnl-stalwart-old:8080/healthz/live >/dev/null 2>&1 && { echo "  old server up"; exit 0; }
+  sleep 2
+done
+docker logs --tail 5 sgnl-stalwart-old >&2; echo "the old server didn't start" >&2; exit 1
+EOF
+
+step "4. copy and compare"
+rc=0; tool copy http://sgnl-stalwart-old:8080 http://sgnl-stalwart:8080 || rc=$?
+on "docker rm -f sgnl-stalwart-old >/dev/null"
+if [[ $rc != 0 ]]; then
+  echo "stalwart-move-server: the copy or the comparison failed (above). The new server runs with what was" >&2
+  echo "copied, but takes no incoming mail yet (the relay has no password there: mail waits in AWS)." >&2
+  echo "Fix, then: --copy-only. Or go back: docs/DEPLOY.md, \"Moving the mail server's data\"." >&2
+  exit 1
+fi
+
+step "5. the relay's password (also to AWS: incoming mail flows again) and the gateway's keys"
+fresh bin/stalwart-relay-app-password
+fresh bin/stalwart-mcp-api-key
+fresh bin/stalwart-mcp-api-key --write
+if has_app mcp; then fresh bin/sgnl-install --instance "$SGNL_INSTANCE" mcp; fi
+
+step "done in ${SECONDS}s"
+echo "Kept for the way back: volume $OLDVOL, its snapshot in /root, the old image in $STATE/old-image.tar (docker load)."
+[[ -n $DEV ]] || echo "Next: incoming mail parked in AWS meanwhile (aws/README.md, replay); bin/sgnl-backup-install --instance $SGNL_INSTANCE --run; bin/sgnl-backup-restore-test-all."

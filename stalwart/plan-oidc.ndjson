@@ -11,9 +11,9 @@
 # Authentication.directoryId ("#authelia") refer to; accounts are found
 # by preferred_username, not by issuer.
 #
-# Why global, not per domain: Domain.directoryId is Enterprise-only. The
-# community edition accepts it and ignores it (verified 2026-10-08 on
-# 0.16.25: /api/discover kept returning Stalwart's own login):
+# Why global, not per domain: Domain.directoryId is Enterprise-only; the
+# Community Edition (our image) refuses it (1.2.4: invalidPatch), so this
+# plan doesn't set it at all.
 # https://support.stalw.art/t/trying-to-assign-oidc-provider-to-domain/1079
 #
 # What changes with a global external directory (tested 2026-10-08):
@@ -39,7 +39,6 @@
 # can't resolve recipients for people who have never logged in.
 
 {"@type":"upsert","object":"Directory","matchOn":["description"],"value":{"authelia":{"@type":"Oidc","description":"authelia","issuerUrl":"https://id.{{SGNL_APPS_DOMAIN}}/realms/{{SGNL_REALM}}","claimUsername":"preferred_username","usernameDomain":"{{SGNL_DOMAIN}}","acceptedAudiences":{"stalwart-webui":true},"skipAudienceValidation":false,"allowIdTokenClaims":false,"lenientIssuerMatch":false,"allowInvalidCerts":false,"opaqueTokenValidation":"userInfo","unscopedTokens":"interoperable","claimName":"name"}}}
-{"@type":"upsert","object":"Domain","matchOn":["name"],"value":{"mail-domain":{"name":"{{SGNL_DOMAIN}}","directoryId":null}}}
 {"@type":"update","object":"Authentication","value":{"directoryId":"#authelia"}}
 # Stalwart web UI (/account, /admin) logs in through Keycloak as public
 # PKCE client "stalwart-webui" (id/configuration.yml).
