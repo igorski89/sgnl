@@ -382,6 +382,11 @@ def copy_identities(old, new, ol, nl, oacc, nacc, report):
         ni.setdefault(x.get("email"), []).append(x)
     for i in old.get_list(ol, [SUB], "Identity", oacc):
         want = {k: i.get(k) for k in ID_FIELDS}
+        if i.get("email") not in ni:
+            # The new server makes one for every address the account has: none means the address
+            # is gone (e.g. a deleted shared mailbox), and nobody can send as it.
+            report.append(f"  identity <{i.get('email')}>: skipped, the address no longer exists")
+            continue
         pool = ni.get(i.get("email")) or []
         if pool:
             x = pool.pop(0)
@@ -389,7 +394,11 @@ def copy_identities(old, new, ol, nl, oacc, nacc, report):
             if diff:
                 new.set(nl, [SUB], "Identity", nacc, {"update": {x["id"]: diff}})
         else:
-            new.set(nl, [SUB], "Identity", nacc, {"create": {"i": want}})
+            r = new.one(nl, [SUB], "Identity/set", {"accountId": nacc, "create": {"i": want}})
+            if r.get("notCreated"):
+                addrs = sorted({x.get("email") for xs in ni.values() for x in xs} | set(ni))
+                fail(f"identity <{i.get('email')}> of {nl}: {r['notCreated']['i'].get('description')} "
+                     f"(the new server offers: {', '.join(a for a in addrs if a)})")
             report.append(f"  identity {i.get('name')} <{i.get('email')}>: copied")
 
 
@@ -553,8 +562,10 @@ def verify(old, new, domain):
         nv = [strip(v, {"id"}) for v in new.get_list(nl, [VAC], "VacationResponse", nacc_)]
         if ov and ov != nv and (ov[0].get("isEnabled") or ov[0].get("textBody")):
             diffs.append(f"{name}: out of office differs")
-        oi = sorted(json.dumps({k: i.get(k) for k in ID_FIELDS}, sort_keys=True) for i in old.get_list(ol, [SUB], "Identity", oacc_))
-        ni = sorted(json.dumps({k: i.get(k) for k in ID_FIELDS}, sort_keys=True) for i in new.get_list(nl, [SUB], "Identity", nacc_))
+        nil = new.get_list(nl, [SUB], "Identity", nacc_)
+        live = {i.get("email") for i in nil}   # identities of addresses that are gone aren't copied
+        oi = sorted(json.dumps({k: i.get(k) for k in ID_FIELDS}, sort_keys=True) for i in old.get_list(ol, [SUB], "Identity", oacc_) if i.get("email") in live)
+        ni = sorted(json.dumps({k: i.get(k) for k in ID_FIELDS}, sort_keys=True) for i in nil)
         if oi != ni:
             diffs.append(f"{name}: sender identities differ")
     return diffs
