@@ -131,7 +131,7 @@ ssh root@<ip> 'docker run --rm --env-file /opt/sgnl/backup/restic.env \
 ```
 
 Then every volume in the backup (each folder in `staging/`: today
-`sgnl_stalwart_v1`, `sgnl_forgejo_data`, `sgnl_vaultwarden_data`,
+`sgnl_stalwart_v2`, `sgnl_forgejo_data`, `sgnl_vaultwarden_data`,
 `sgnl_opencloud_config`, `sgnl_opencloud_data`, `sgnl_listmonk_data`,
 `sgnl_listmonk_uploads`, `sgnl_bulwark_data`, `sgnl_id_data`,
 `sgnl_mcp_audit`):
@@ -160,20 +160,16 @@ Follow `docs/DEPLOY.md` §1–6c with these differences:
   invite steps. listmonk keeps everything (settings,
   lists, subscribers, users) in its SQLite file in `sgnl_listmonk_data`,
   restored with the volumes above: just deploy it.
-- **Stalwart's base image is not in any public registry**: prod's
-  `STALWART_IMAGE` (`docker/stalwart/Dockerfile`) is
-  `localhost:5555/stalwart-sgnl:<tag>`, built from the fork
-  (github.com/<owner>/stalwart, branch `sgnl`) on the operator's Mac. On a
-  new Mac, build and push it first as in `docs/DEPLOY.md` ("Stalwart runs our fork", 30-60 min),
-  before `bin/sgnl-deploy stalwart`. (The rehearsal used the copy on the
-  operator's Mac: not tested from nothing.)
+- **Stalwart's base image is public** (`docker/stalwart/Dockerfile`:
+  `ghcr.io/<owner>/stalwart-community`, pinned by digest): nothing to
+  build before `bin/sgnl-deploy stalwart`.
 - **Stalwart 1.x needs the login server reachable over HTTPS when it
   starts** (the root placeholder and its certificate, §1): otherwise its
   login directory fails to start and every mail request answers 500 until
   a restart (seen in the rehearsal). After phase 5, restart it once
   (`docker restart` its container) and check
   `curl -s https://mail.sgnl.example.com/api/discover/x@example.com` shows the issuer.
-- **Stalwart 1.x** starts on the restored `sgnl_stalwart_v1`;
+- **Stalwart 1.x** starts on the restored `sgnl_stalwart_v2`;
   `bin/stalwart-apply` (and `stalwart/plan-oidc.ndjson`) is safe to re-run.
 - **AWS needs nothing:** the SES pipeline, campaigns configuration set and
   its SNS subscription to listmonk live in AWS and point at host names,

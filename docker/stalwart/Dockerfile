@@ -1,24 +1,20 @@
 # Passthrough build so Kamal's SHA-tagged push/pull/proxy lifecycle works.
 # No app code here.
 #
-# Since 2026-11-26 the base is OUR Stalwart fork (github.com/igorski89/stalwart,
-# tag v1.2.4-sgnl.1 = upstream v1.2.4 + three changes: (1) a machine account with
-# sysAccountUpdate may change a person's group memberships and quotas, or a
-# group's quotas, without holding all of that account's permissions; every
-# other change keeps upstream's full check; (2) such an account may create a
-# PLAIN group (no permissions, roles, aliases); (3) it may switch a plain
-# user's login off and back on (suspend/resume); see FORK.md there). It is built
-# from the fork's sgnl/Dockerfile with upstream's features (incl. the
-# enterprise code, whose licence forbids distributing modified builds), so
-# the image is PRIVATE: it lives only in Kamal's local registry
-# (localhost:5555), pushed there from the operator's machine:
-#   docker tag stalwart-sgnl:v1.2.4-sgnl.1 localhost:5555/stalwart-sgnl:v1.2.4-sgnl.1
-#   docker push localhost:5555/stalwart-sgnl:v1.2.4-sgnl.1
-# Back to upstream: FROM stalwartlabs/stalwart:v1.2.4 (same data, no migration).
-# Back to v1.2.3-sgnl.2: works on 1.2.4's data (tested on dev, 2026-12-12).
-# Not back to 1.1.x: 1.2 data isn't known to open in 1.1 (restore a backup instead).
-# Dev VMs on the Mac (config/deploy.stalwart.dev.yml) pass the arm64 build.
-ARG STALWART_IMAGE=localhost:5555/stalwart-sgnl:v1.2.4-sgnl.1
+# The base is the public Community Edition image of OUR Stalwart fork
+# (github.com/igorski89/stalwart, FORK.md there): upstream plus three changes
+# for the MCP gateway's mail admin: (1) a machine account with sysAccountUpdate
+# may change a person's group memberships and quotas, or a group's quotas,
+# without holding all of that account's permissions; (2) such an account may
+# create a PLAIN group (no permissions, roles, aliases); (3) it may switch a
+# plain user's login off and back on (suspend/resume). Built and published by
+# the fork's release workflow on a v<upstream>-sgnl.<n>-community tag, for
+# amd64 and arm64; its build fails if any code under the Stalwart Enterprise
+# License was compiled in. Pinned by digest: changing it is a deliberate update.
+# A data store belongs to the edition that created it: this image can't open
+# one made by upstream's own image (AGPL3/SEL edition), and the reverse. Moving
+# between them: bin/stalwart-move-server (docs/DEPLOY.md).
+ARG STALWART_IMAGE=ghcr.io/igorski89/stalwart-community:v1.2.4-sgnl.1-community@sha256:7ab47c142a0bb3405ccad88ecd856238dcaa9c706def10538d0f8dd19df85ddd
 FROM ${STALWART_IMAGE}
 # The web interface (/admin, /account) comes from the image, not from GitHub
 # at every start (stalwart/plan.ndjson: Application resourceUrl file://).

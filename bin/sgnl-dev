@@ -160,12 +160,6 @@ bootstrap() {
   secrets_file; ca_bundle
   local ca=/opt/sgnl/dev-ca pc=/root/.kamal/proxy/apps-config
 
-  if has_app stalwart; then step "base image of the mail server (arm64, in the Mac's local registry)"
-  local img; img=$(sed -n 's/^ *STALWART_IMAGE: *//p' config/deploy.stalwart.dev.yml)
-  curl -sf "http://${img%%/*}/v2/$(cut -d/ -f2 <<<"${img%:*}")/tags/list" | grep -q "\"${img##*:}\"" ||
-    { echo "missing $img: build it as in docs/DEV.md (the mail server's arm64 base image)" >&2; return 1; }
-  fi
-
   step "kamal-proxy with the dev certificate"
   # Kamal places an accessory's custom certificate only during an app
   # deploy: those of the accessories with a web page go in first. dev-tls is the root placeholder's.

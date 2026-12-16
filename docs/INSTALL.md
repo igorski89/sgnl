@@ -306,8 +306,8 @@ mail = `stalwart bulwark`. Then
 
 ## Phase 7 (optional): own mail server
 
-> **Not ready for new installations yet** (2026-12-15): the mail server's image
-> has to be built by hand first (`docs/DEPLOY.md`, "Stalwart runs our fork").
+> **Not rehearsed from nothing yet** (2026-12-16): the steps below run on a dev
+> VM, but no newcomer rehearsal has done them. Go slowly, and check each one.
 
 Last, because it moves **all** mail of the domain. Until the MX record
 changes, nothing happens to their current mail, so everything can be tried

@@ -53,22 +53,8 @@ with every image already downloaded.
                              # the vault's organisation, bob invited, accepted, confirmed
     bin/sgnl-dev check       # each app in a browser as admin, user and outsider; a document in the office
 
-The mail server's arm64 base image (`STALWART_IMAGE` in
-`config/deploy.stalwart.dev.yml`) is built once on the Mac from the
-private Stalwart fork and kept in Kamal's local registry, which a
-`destroy` doesn't touch. Fat LTO needs more memory than Docker Desktop
-has, so a laptop build uses thin LTO (build args in the fork's
-`sgnl/Dockerfile`; defaults = the release profile). 30-60 min:
-
-    git -C ../stalwart worktree add /tmp/stalwart-build <tag prod runs>
-    cp ../stalwart/sgnl/Dockerfile /tmp/stalwart-build/sgnl/Dockerfile   # if the tag predates the build args
-    cd /tmp/stalwart-build && docker buildx build \
-      --builder kamal-local-registry-docker-container -f sgnl/Dockerfile --target gnu \
-      --platform linux/arm64 --build-arg TARGET=aarch64-unknown-linux-gnu \
-      --build-arg RELEASE_LTO=thin --build-arg RELEASE_CODEGEN_UNITS=16 \
-      -t localhost:5555/stalwart-sgnl:<tag>-arm64 --push .
-
-(The builder exists once Kamal has built anything with its local registry.)
+The mail server's image is the public one prod uses (`docker/stalwart/Dockerfile`,
+multi-arch): nothing to build on the Mac.
 
 ## Every day
 

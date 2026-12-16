@@ -183,8 +183,8 @@ SQLite would find after a power cut, which it recovers from. Copying
 3. Stop the app, replace the volume contents, fix ownership, start it:
    ```bash
    docker stop <stalwart container>
-   rsync -a --delete /opt/sgnl/backup/r/staging/sgnl_stalwart_v1/ /var/lib/docker/volumes/sgnl_stalwart_v1/_data/
-   chown -R 2000:2000 /var/lib/docker/volumes/sgnl_stalwart_v1/_data
+   rsync -a --delete /opt/sgnl/backup/r/staging/sgnl_stalwart_v2/ /var/lib/docker/volumes/sgnl_stalwart_v2/_data/
+   chown -R 2000:2000 /var/lib/docker/volumes/sgnl_stalwart_v2/_data
    docker start <stalwart container>
    ```
    Same for the other volumes (login server `sgnl_id_data`, Forgejo,

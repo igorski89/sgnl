@@ -302,36 +302,53 @@ arm64) after an upgrade test from the previous release;
 `latest`). To upgrade: bump the tag there, take a backup, then
 `bin/sgnl-deploy listmonk` (stop-first: a few seconds down). The database is one SQLite file in the volume `sgnl_listmonk_data`.
 
-Stalwart runs our fork, github.com/igorski89/stalwart (tag
-`v1.2.4-sgnl.1`): upstream plus three small changes that let the MCP
-gateway's machine account change group memberships and quotas, create
-plain groups, and switch a plain user's login off and on (FORK.md there). Its image includes upstream's
-enterprise code, whose licence forbids distributing modified builds, so it
-is **never published**: build it on the operator's machine and push it
-only to Kamal's local registry.
+Stalwart runs our fork, github.com/igorski89/stalwart (FORK.md there):
+upstream plus three small changes that let the MCP gateway's machine
+account change group memberships and quotas, create plain groups, and
+switch a plain user's login off and on. Its **Community Edition** image is
+public: `ghcr.io/igorski89/stalwart-community`, amd64 and arm64, built by
+the fork's release workflow on a tag `v<upstream>-sgnl.<n>-community`; the
+build fails if any code under the Stalwart Enterprise License was compiled
+in. `docker/stalwart/Dockerfile` is a `FROM` of it, pinned by digest.
+Updating: rebase the fork (its FORK.md), rerun its probe, push the tag,
+wait for the workflow, put the new tag and digest in the Dockerfile, then
+`bin/sgnl-deploy stalwart` (stop-first).
 
-```bash
-git -C ../stalwart checkout v1.2.4-sgnl.1
-docker buildx build -f ../stalwart/sgnl/Dockerfile --target gnu --load \
-  --build-arg TARGET=x86_64-unknown-linux-gnu \
-  -t stalwart-sgnl:v1.2.4-sgnl.1 ../stalwart   # native Rust + zig cross-compile; 30-60 min the first time
-docker tag stalwart-sgnl:v1.2.4-sgnl.1 localhost:5555/stalwart-sgnl:v1.2.4-sgnl.1
-docker push localhost:5555/stalwart-sgnl:v1.2.4-sgnl.1   # the registry runs while Kamal is up
-bin/sgnl-deploy stalwart                                  # stop-first
-```
+**A data store belongs to the Stalwart edition that created it.** Our image
+can't open a store made by upstream's own image (the AGPL3/SEL edition, with
+the enterprise code), and the reverse: not by changing a label either
+(tested 2026-12-16: the editions store accounts, domains and roles
+differently). So there's no switching images on the same volume.
 
-`docker/stalwart/Dockerfile` is a `FROM` of that tag. After a laptop loss
-the image is gone: rebuild it as above, or fall back to
-`FROM stalwartlabs/stalwart:v1.2.4` (same data; only the gateway's mail
-admin changes stop working). On a Stalwart upgrade, rebase the fork first
-(its FORK.md) and rerun its probe. Going back from 1.2.4 to
-`v1.2.3-sgnl.2` needs no restore (tested on a dev VM, 2026-12-12).
-After the upgrade to 1.2.4, the default admin role ("System
-Administrator") needs upstream's 7 new permissions once (`sysBrandingGet`,
-`sysBrandingUpdate`, `sysMessagingGateway{Get,Create,Update,Destroy,Query}`):
-added as the recovery admin with stalwart-cli (done on prod 2026-12-12), or
-by starting once with `STALWART_UPDATE_ROLE_PERMISSIONS=true`, which adds
-exactly these and nothing to the user role.
+### Moving the mail server's data
+
+To another edition's build (done once, from our earlier private build that
+included the enterprise code). `bin/stalwart-move` copies, acting as each
+account, what people have: folders and messages with flags and dates,
+calendars and events (no invitation is sent), address books and contacts,
+filters, out-of-office, sender identities, sharing; and as the admin:
+aliases, shared-mailbox members, quotas, whether a person may log in. Then
+it compares both servers, down to each event's and contact's file.
+App passwords and API keys can't be copied (their secrets can't be read):
+the relay's and the gateway's are made new by the move; a person's must be
+made new by them (`stalwart-move` lists who has one).
+
+1. Name the new image and a **new volume** (`config/deploy.stalwart.yml`;
+   the backup's `host/backup/sgnl-backup.sh` and
+   `bin/sgnl-backup-restore-test` name it too). Commit.
+2. `bin/stalwart-move-server --instance <name> --check`, then without
+   `--check`. Mail stops for a few minutes (the new certificate is most of
+   it). Incoming mail waits in AWS meanwhile (aws/README.md, "Replaying
+   failed messages").
+3. `bin/sgnl-backup-install --instance <name> --run`, then
+   `bin/sgnl-backup-restore-test-all --instance <name>`.
+
+**The way back:** the old volume, a snapshot of it in `/root` and the old
+image (a file: `docker load -i /root/.sgnl-mail-move/old-image.tar`) stay.
+Put the old image and volume back in the config, `bin/sgnl-install stalwart`,
+`bin/stalwart-relay-app-password`, `bin/stalwart-mcp-api-key` (and
+`--write`), `bin/sgnl-install mcp`. Mail that arrived in the new store
+meanwhile: `bin/stalwart-move` the other way.
 
 DNS: `listmonk.sgnl` (DNS.md). Login: straight to the login server (our fork's
 `auto_login`, set by bin/sgnl-listmonk-setup), matched by email to an

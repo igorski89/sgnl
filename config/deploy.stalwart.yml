@@ -70,7 +70,7 @@ builder:
 volumes:
   # Stalwart 1.x store. (Named _v1: an existing 0.16 store is migrated into
   # it with stalwart-migrate, docs/DEPLOY.md; a new instance just starts here.)
-  - "sgnl_stalwart_v1:/var/lib/stalwart"
+  - "sgnl_stalwart_v2:/var/lib/stalwart"
   - "/opt/sgnl/stalwart/config.json:/etc/stalwart/config.json:ro"
 
 env:

@@ -7,8 +7,6 @@
 image: sgnl-stalwart-dev
 builder:
   arch: arm64
-  args:
-    STALWART_IMAGE: localhost:5555/stalwart-sgnl:v1.2.4-sgnl.1-arm64
 # The VM's SSH via Lima's localhost forward (~/.sgnl-dev/ssh_config).
 ssh:
   user: root
@@ -20,7 +18,7 @@ proxy:
     certificate_pem: SGNL_TLS_CERT_PEM
     private_key_pem: SGNL_TLS_KEY_PEM
 volumes:
-  - "sgnl_stalwart_v1:/var/lib/stalwart"
+  - "sgnl_stalwart_v2:/var/lib/stalwart"
   - "/opt/sgnl/stalwart/config.json:/etc/stalwart/config.json:ro"
   - "/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro"
 env:
