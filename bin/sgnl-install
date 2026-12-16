@@ -90,6 +90,10 @@ install_stalwart() {
   check "https://mail.$A/healthz/live"
   echo "  settings and mailboxes"; bin/stalwart-apply >>"$LOG" 2>&1 || { tail -5 "$LOG" >&2; return 1; }
   bin/stalwart-apply stalwart/plan-oidc.ndjson >>"$LOG" 2>&1 || { tail -5 "$LOG" >&2; return 1; }
+  # The plan's Http settings (the client's address from the proxy's header) and its allowed
+  # internal addresses count only after a restart. Until then a new store sees all outside
+  # traffic as the proxy's and can block the proxy as a scanner: every request through it 502.
+  on "docker restart $(running sgnl-stalwart web) >/dev/null"; check "https://mail.$A/healthz/live"
   if [[ -n $DEV ]]; then host/dev/stalwart-cert.sh "$HOME/.sgnl-dev/${SGNL_DEV_NAME:-sgnl-dev}/tls.crt" "$HOME/.sgnl-dev/${SGNL_DEV_NAME:-sgnl-dev}/tls.key" "$HOME/.sgnl-dev/ca/rootCA.pem" | sed 's/^/  /'
   else
     echo "  its own certificate for mail apps (up to 5 minutes)"

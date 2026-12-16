@@ -109,6 +109,11 @@
 # --- Auto-ban (defaults allow 100 failed logins per IP per day) ---------
 # 10 failed logins/hour -> 24h ban. Abuse = relay/recipient probing.
 {"@type":"update","object":"Security","value":{"authBanRate":{"count":10,"period":3600000},"authBanPeriod":86400000,"abuseBanRate":{"count":10,"period":3600000},"abuseBanPeriod":86400000,"scanBanPeriod":86400000,"loiterBanPeriod":3600000}}
+# Never block the proxy or the other apps on the Docker network (Kamal's network is in
+# 172.16.0.0/12): outside clients come through the proxy and count by its X-Forwarded-For
+# (Http below), and the mail ports see their real addresses. Without it, a new store could
+# block the proxy before these settings load (seen 2026-12-16: every request 502).
+{"@type":"upsert","object":"AllowedIp","matchOn":["address"],"value":{"docker":{"address":"172.16.0.0/12","reason":"the proxy and the apps on the Docker network"}}}
 
 # --- HTTP behind kamal-proxy ----------------------------------------
 # Trust X-Forwarded-For (only kamal-proxy can reach :8080, it isn't
