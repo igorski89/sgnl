@@ -299,4 +299,59 @@ that names your instance (run it before contributing back).
     dependency in `cotenant`'s uptime chain, where today there isn't one.
   - Not scoped or sequenced yet — revisit as a deliberate piece of work
     when ready, not folded into a Phase 1 pass.
+  - **The security trade-off, in short:** "anyone on the internet can
+    reach the server" becomes "only Cloudflare can, and Cloudflare sees
+    everything". Which is better depends on whom you trust more: your
+    own patching, or Cloudflare.
+  - **What you gain:**
+    1. No open ports: the firewall can refuse all incoming traffic, so
+       scanners and attacks on the proxy, the mail server or SSH never
+       reach the host (today 80, 443, 465, 993 and 22 are open).
+    2. The server's IP is hidden; floods hit Cloudflare.
+    3. Filtering before the apps: rate limits, bot blocking, firewall
+       rules.
+    4. Optionally Cloudflare Access: a login check at Cloudflare before
+       a request reaches an app, so an app's bug can't be used by
+       anonymous visitors. Per hostname only: calendar/contact sync apps
+       and MCP connectors can't pass it.
+    5. The server can run anywhere, behind NAT or in a VM.
+  - **What you give up, or new risks:**
+    1. **Cloudflare decrypts all web traffic**: passwords typed at login,
+       session cookies, webmail, files, calendars. It can read and change
+       every request (its staff, legal requests to it, a breach at it).
+       Unavoidable with public tunnel hostnames: Cloudflare must decrypt
+       to route. Vaultwarden stays safe (encrypted on the device).
+    2. Cloudflare decides whether you're reachable: its outages or a
+       suspended account mean no apps. Incoming mail still waits in SES.
+    3. The Cloudflare account becomes the master key: whoever holds it
+       can route your names to their own server or inject code into your
+       pages. Mostly true already through DNS, but a tunnel makes it
+       silent. Mitigate: hardware security keys on the account, scoped
+       API tokens.
+    4. The tunnel token is a new secret: anyone holding it can run their
+       own connector and receive part of the traffic (Cloudflare spreads
+       requests across connectors). Keep it like the vault keys; replace
+       it if it leaks.
+    5. The apps must take the visitor's IP from Cloudflare's header. If
+       any other way in stays open, an attacker can fake that header and
+       dodge rate limits and bans: safe only when the tunnel is the only
+       way in. An app that doesn't read the header sees every visitor as
+       the tunnel and may ban it (as the mail server once banned
+       `kamal-proxy`).
+    6. The tunnel is a way in the firewall can't inspect: a wrong route
+       can expose an internal service (an admin port, the registry).
+       List only the needed hostnames; refuse everything else.
+    7. Bot protection can block legitimate callers (the AI apps' servers
+       calling the MCP gateway, calendar sync apps): relax it per
+       hostname.
+  - **Mail** is not carried by a tunnel. Behind NAT, incoming mail would
+    be fetched by the server from SES (S3 plus a queue) instead of the
+    Lambda connecting in. Mail apps (IMAP 993, SMTP 465) need those two
+    ports open, or Cloudflare's WARP app on each device: Cloudflare then
+    sees who connects and when, not the content (TLS ends at the
+    server).
+  - **The only way to get the gains without risk 1:** a private network
+    (WARP private routing or Tailscale/Headscale), where TLS ends at the
+    server. The cost: nothing is public, so remote MCP connectors (called
+    from the AI provider's servers) can't reach it.
 
