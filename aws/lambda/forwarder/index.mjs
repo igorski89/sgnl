@@ -53,8 +53,8 @@ function withVerdictHeaders(raw, receipt) {
   return Buffer.concat([Buffer.from(lines.join("\r\n") + "\r\n"), raw]);
 }
 
-export const handler = async (event) => {
-  const transport = nodemailer.createTransport({
+async function makeTransport() {
+  return nodemailer.createTransport({
     host: STALWART_HOST,
     port: STALWART_PORT,
     // Implicit TLS on 465 (Stalwart 0.16's default submission listener):
@@ -62,6 +62,10 @@ export const handler = async (event) => {
     secure: true,
     auth: { user: RELAY_USERNAME, pass: await relayPassword() },
   });
+}
+
+export const handler = async (event) => {
+  let transport = await makeTransport();
 
   for (const record of event.Records ?? []) {
     const { mail, receipt } = record.ses;
@@ -88,10 +92,20 @@ export const handler = async (event) => {
     // already durable in S3 regardless, so a transient Stalwart outage
     // never bounces the message back to the original sender - it just
     // arrives late.
-    const info = await transport.sendMail({
-      envelope: { from: mail.source, to: recipients },
-      raw,
-    });
+    const message = { envelope: { from: mail.source, to: recipients }, raw };
+    let info;
+    try {
+      info = await transport.sendMail(message);
+    } catch (err) {
+      // A warm Lambda keeps the password it read first; after a rotation
+      // (bin/stalwart-relay-app-password, or a new mail server) that one is
+      // refused. Read the secret again and try once more.
+      if (err.code !== "EAUTH") throw err;
+      console.warn(`login refused relaying ${messageId}: reading the password again`);
+      cachedPassword = undefined;
+      transport = await makeTransport();
+      info = await transport.sendMail(message);
+    }
 
     // nodemailer only throws if *every* recipient is rejected; partial
     // rejections come back here. Temporary (4xx) ones are worth a retry
