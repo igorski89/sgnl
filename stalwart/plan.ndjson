@@ -139,3 +139,7 @@
 
 {"@type":"update","object":"Authentication","value":{"minPasswordLength":14}}
 {"@type":"update","object":"SystemSettings","value":{"defaultHostname":"mail.{{SGNL_APPS_DOMAIN}}","defaultDomainId":"#mail-domain"}}
+# Public booking pages and meeting polls (Stalwart 1.3) stay off: SGNL
+# doesn't offer them. Upgraded servers also never get their permissions
+# (no STALWART_UPDATE_ROLE_PERMISSIONS run).
+{"@type":"update","object":"CalendarScheduling","value":{"bookingEnable":false,"pollEnable":false}}

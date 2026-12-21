@@ -14,13 +14,13 @@
 # A data store belongs to the edition that created it: this image can't open
 # one made by upstream's own image (AGPL3/SEL edition), and the reverse. Moving
 # between them: bin/stalwart-move-server (docs/DEPLOY.md).
-ARG STALWART_IMAGE=ghcr.io/igorski89/stalwart-community:v1.2.4-sgnl.1-community@sha256:7ab47c142a0bb3405ccad88ecd856238dcaa9c706def10538d0f8dd19df85ddd
+ARG STALWART_IMAGE=ghcr.io/igorski89/stalwart-community:v1.3.2-sgnl.1-community@sha256:164184efab98bb3466c0eac353e7dcd18726b01ea009ead84f26878a65bed2c1
 FROM ${STALWART_IMAGE}
 # The web interface (/admin, /account) comes from the image, not from GitHub
 # at every start (stalwart/plan.ndjson: Application resourceUrl file://).
-# Upstream's WebUI release v2.2.0 (Stalwart 1.2.4 needs 2.2.0+), pinned by
+# Upstream's WebUI release v2.3.1 (Stalwart 1.3 needs 2.3.0+), pinned by
 # checksum: changing it is a deliberate update.
 # Into an existing dir: --chmod would also give a new parent dir mode 644
 # (not enterable).
-ADD --chmod=644 --checksum=sha256:444ca1edf67ac984ac207d52457bcb84c7f1746e9871058e1a71771aa01ce010 \
-  https://github.com/stalwartlabs/webui/releases/download/v2.2.0/webui.zip /usr/local/share/stalwart-webui.zip
+ADD --chmod=644 --checksum=sha256:8b0151ec68e382c97be9f51d5ea7d6839f0ff3dea15d5763236cc8d9fbcba1dd \
+  https://github.com/stalwartlabs/webui/releases/download/v2.3.1/webui.zip /usr/local/share/stalwart-webui.zip
