@@ -169,13 +169,13 @@ Add your mailbox(es) to the Accounts section of `stalwart/plan.ndjson`
 
 **A new mail server version** (the image pinned in
 `docker/stalwart/Dockerfile`, with the WebUI it needs): check the last
-backup, then `bin/sgnl-install --instance <name> stalwart` (stops the
-old one, deploys, applies both plans, restarts so the settings count,
-makes the gateway's keys new) and `bin/sgnl-install --instance <name>
-mcp`. Mail stops for about a minute; mail arriving meanwhile is kept in S3
-and the forwarder retries it. Going back: pin the previous image and run the same two commands
-(each release note in the fork's FORK.md says whether the data needs a
-restore). Since 1.3 the server can publish booking pages and meeting
+backup, then `bin/sgnl-install --instance <name> stalwart`: it stops
+the old one, deploys, applies both plans and restarts so the settings
+count; the certificate, the relay's and the gateway's keys and people's
+app passwords stay. Mail stops for about a minute; mail arriving
+meanwhile is kept in S3 and the forwarder retries it. Going back: pin the
+previous image and run the same command (each release note in the
+fork's FORK.md says whether the data needs a restore). Since 1.3 the server can publish booking pages and meeting
 polls; the plan keeps both off (`CalendarScheduling`: their public pages
 answer "disabled", new polls are refused).
 
