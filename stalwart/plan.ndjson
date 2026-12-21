@@ -140,6 +140,9 @@
 {"@type":"update","object":"Authentication","value":{"minPasswordLength":14}}
 {"@type":"update","object":"SystemSettings","value":{"defaultHostname":"mail.{{SGNL_APPS_DOMAIN}}","defaultDomainId":"#mail-domain"}}
 # Public booking pages and meeting polls (Stalwart 1.3) stay off: SGNL
-# doesn't offer them. Upgraded servers also never get their permissions
+# doesn't offer them. With these false (after the restart that follows the
+# plan), the public booking and poll pages answer "disabled" and new polls
+# are refused; on a new server people may still create booking pages, which
+# nobody outside can open. Upgraded servers don't even have the permissions
 # (no STALWART_UPDATE_ROLE_PERMISSIONS run).
 {"@type":"update","object":"CalendarScheduling","value":{"bookingEnable":false,"pollEnable":false}}
