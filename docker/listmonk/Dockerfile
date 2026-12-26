@@ -5,4 +5,4 @@
 # bump deliberately (docs/DEPLOY.md §5a). Same layout as upstream's image
 # (WORKDIR /listmonk, port 9000) plus the sqlite3 CLI that
 # bin/sgnl-listmonk-setup and the restore drill use.
-FROM ghcr.io/igorski89/listmonk:v7.0.0-beta.2-sqlite.12@sha256:4c6c8e029e8704e8d0e4633175c0c59c2b0b41c2b54d6bf7c3a1e89259e910fc
+FROM ghcr.io/igorski89/listmonk:v7.0.0-beta.2-sqlite.13@sha256:7883ac5a8832630a68d9f8b7471aafb3805a26cb01a92105891561042e62690a
