@@ -1,0 +1,69 @@
+# OpenCloud's list of file types (service app-registry). This file
+# replaces OpenCloud's built-in list as a whole, so it is that list
+# (opencloud v9.1.1, services/app-registry/pkg/config/defaults) with two
+# changes: the "New" menu creates documents, spreadsheets and presentations
+# as Word, Excel and PowerPoint files (.docx, .xlsx, .pptx), not as
+# OpenDocument (.odt, .ods, .odp); and it calls them Document, Spreadsheet
+# and Presentation (the OpenDocument entries get "OpenDocument ..." names).
+# The menu is all this controls: the server still accepts other types when
+# asked directly. The MCP gateway can create and change
+# .docx and .xlsx files, but only read OpenDocument ones. Existing
+# OpenDocument files still open and edit as before. On an OpenCloud
+# upgrade, compare with that version's built-in list.
+app_registry:
+  mimetypes:
+    - mime_type: application/pdf
+      extension: pdf
+      name: PDF
+      description: PDF document
+    - mime_type: application/vnd.oasis.opendocument.text
+      extension: odt
+      name: OpenDocument text
+      description: OpenDocument text document
+      allow_creation: false
+    - mime_type: application/vnd.oasis.opendocument.spreadsheet
+      extension: ods
+      name: OpenDocument spreadsheet
+      description: OpenDocument spreadsheet document
+      allow_creation: false
+    - mime_type: application/vnd.oasis.opendocument.presentation
+      extension: odp
+      name: OpenDocument presentation
+      description: OpenDocument presentation document
+      allow_creation: false
+    - mime_type: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+      extension: docx
+      name: Document
+      description: Word document
+      allow_creation: true
+    - mime_type: application/vnd.openxmlformats-officedocument.wordprocessingml.form
+      extension: docxf
+      name: Form Document
+      description: Form Document
+    - mime_type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      extension: xlsx
+      name: Spreadsheet
+      description: Excel spreadsheet
+      allow_creation: true
+    - mime_type: application/vnd.openxmlformats-officedocument.presentationml.presentation
+      extension: pptx
+      name: Presentation
+      description: PowerPoint presentation
+      allow_creation: true
+    - mime_type: application/vnd.jupyter
+      extension: ipynb
+      name: Jupyter Notebook
+      description: Jupyter Notebook
+    - mime_type: text/markdown
+      extension: md
+      name: Markdown file
+      description: Markdown file
+      allow_creation: true
+    - mime_type: application/compressed-markdown
+      extension: zmd
+      name: Compressed markdown file
+      description: Compressed markdown file
+    - mime_type: application/vnd.geogebra.slides
+      extension: ggs
+      name: GeoGebra Slides
+      description: GeoGebra Slides

@@ -46,7 +46,7 @@ try {
   const drives = await api('GET', '/graph/v1.0/me/drives?$filter=driveType+eq+personal');
   const space = drives.value?.[0]?.id;
   const root = drives.value?.[0]?.root?.id ?? space;
-  const name = `office-check-${Date.now()}.odt`;
+  const name = `office-check-${Date.now()}.docx`;
   const created = await api('POST', `/app/new?parent_container_id=${encodeURIComponent(root)}&filename=${name}`);
   const fileId = created.file_id;
   log('created', name);

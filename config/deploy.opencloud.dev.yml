@@ -21,4 +21,5 @@ volumes:
   - "sgnl_opencloud_data:/var/lib/opencloud"
   - "/opt/sgnl/opencloud/csp.yaml:/etc/opencloud/csp.yaml:ro"
   - "/opt/sgnl/opencloud/proxy.yaml:/etc/opencloud/proxy.yaml:ro"
+  - "/opt/sgnl/opencloud/app-registry.yaml:/etc/opencloud/app-registry.yaml:ro"
   - "/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro"

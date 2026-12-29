@@ -22,7 +22,7 @@ case "${KAMAL_SERVICE:-}" in
   sgnl-opencloud)
     # Container runs as uid 1000: world-readable, no secrets in these.
     src=opencloud dest=opencloud dir_mode=755 world_readable=1
-    files=(csp.yaml proxy.yaml) ;;
+    files=(csp.yaml proxy.yaml app-registry.yaml) ;;
   *) exit 0 ;;
 esac
 

@@ -64,7 +64,9 @@ fi
 
 echo "==> booting a throwaway OpenCloud on it (no internet, no ports)"
 # Same env as live (incl. secrets), in a root-only file that is deleted
-# with the scratch dir. Same csp.yaml/proxy.yaml as live.
+# with the scratch dir. Same csp.yaml/proxy.yaml as live, and
+# app-registry.yaml where the live server has it (a missing file would
+# become a root-owned directory through -v).
 # Without Tika (search inside files): it isn't on the isolated network, and
 # OpenCloud stops when its search service can't reach the extractor.
 ( umask 077; docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$LIVE" | grep -vE '^(PATH|HOME|HOSTNAME|KAMAL_|SEARCH_EXTRACTOR_)' > "$T/env"
@@ -75,7 +77,9 @@ docker network create --internal $NAME >/dev/null
 docker run -d --name $NAME --network $NAME --env-file "$T/env" -e OC_URL=http://localhost:9200 \
   -v "$CONF:/etc/opencloud" -v "$DATA:/var/lib/opencloud" \
   -v /opt/sgnl/opencloud/csp.yaml:/etc/opencloud/csp.yaml:ro \
-  -v /opt/sgnl/opencloud/proxy.yaml:/etc/opencloud/proxy.yaml:ro "$IMAGE" >/dev/null
+  -v /opt/sgnl/opencloud/proxy.yaml:/etc/opencloud/proxy.yaml:ro \
+  $( [ -f /opt/sgnl/opencloud/app-registry.yaml ] && echo -v /opt/sgnl/opencloud/app-registry.yaml:/etc/opencloud/app-registry.yaml:ro ) \
+  "$IMAGE" >/dev/null
 rm -f "$T/env"
 oc() { docker exec $NAME curl -sS "$@"; }
 for i in $(seq 1 45); do

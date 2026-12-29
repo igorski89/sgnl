@@ -43,7 +43,8 @@ builder:
   dockerfile: docker/opencloud/Dockerfile
   context: docker/opencloud
 
-# csp.yaml and proxy.yaml are uploaded to /opt/sgnl/opencloud by
+# csp.yaml, proxy.yaml and app-registry.yaml (new documents as .docx/.xlsx/.pptx)
+# are uploaded to /opt/sgnl/opencloud by
 # .kamal/hooks/pre-app-boot (Kamal 2 has no files: for apps).
 # Full-text search inside files (2026-11-26): Apache Tika extracts the text
 # of Office/PDF/... files for OpenCloud's search index. Internal only (no
@@ -64,6 +65,7 @@ volumes:
   - "sgnl_opencloud_data:/var/lib/opencloud"
   - "/opt/sgnl/opencloud/csp.yaml:/etc/opencloud/csp.yaml:ro"
   - "/opt/sgnl/opencloud/proxy.yaml:/etc/opencloud/proxy.yaml:ro"
+  - "/opt/sgnl/opencloud/app-registry.yaml:/etc/opencloud/app-registry.yaml:ro"
 
 env:
   secret:
