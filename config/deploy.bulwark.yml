@@ -23,7 +23,7 @@ builder:
 accessories:
   web:
     # Bulwark >= 1.18 works with Stalwart 1.x.
-    image: ghcr.io/bulwarkmail/webmail:1.21.2
+    image: ghcr.io/bulwarkmail/webmail:1.26.3
     host: <%= ENV.fetch("SGNL_HOST") %>
     options:
       network-alias: sgnl-bulwark

@@ -44,10 +44,10 @@ echo "$restic_env" | ssh "$HOST" 'umask 077; cat > /opt/sgnl/backup/restic.env'
 echo "$notify_env" | ssh "$HOST" 'umask 077; cat > /opt/sgnl/backup/notify.env'
 
 ssh "$HOST" 'set -e
-  docker pull -q restic/restic:0.19.1 >/dev/null
+  docker pull -q restic/restic:0.20.0 >/dev/null
   # A new bucket: make the (encrypted) repository in it, before anything goes in. "cat config" also
   # fails for a wrong key or address; then init fails too, and says why.
-  R="docker run --rm --env-file /opt/sgnl/backup/restic.env restic/restic:0.19.1"
+  R="docker run --rm --env-file /opt/sgnl/backup/restic.env restic/restic:0.20.0"
   $R cat config >/dev/null 2>&1 || { echo "new backup repository:"; $R init; }
   systemctl daemon-reload
   systemctl enable --now sgnl-backup.timer >/dev/null

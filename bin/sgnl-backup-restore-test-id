@@ -31,7 +31,7 @@ LIVE=$(docker ps -qf label=service=sgnl-id -f label=role=web | head -1)
 
 echo "==> restoring sgnl_id_data from snapshot $SNAPSHOT"
 docker run --rm --env-file $B/restic.env -v $B/cache:/root/.cache/restic -v $B:/restore \
-  restic/restic:0.19.1 restore "$SNAPSHOT" --host sgnl --target /restore/restore-test-id \
+  restic/restic:0.20.0 restore "$SNAPSHOT" --host sgnl --target /restore/restore-test-id \
   --include /staging/sgnl_id_data -q
 DB=$T/staging/sgnl_id_data/db.sqlite3
 [[ -s $DB ]] || { echo "MISSING in backup: sgnl_id_data/db.sqlite3"; exit 1; }

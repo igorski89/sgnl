@@ -35,14 +35,22 @@ def pinned():
     """{image reference: [files that pin it]}"""
     found = {}
     def add(ref, f):
+        if "@" in ref:   # pinned by digest too: the tag before it is what to compare
+            ref, digest = ref.split("@", 1)
+            if ":" not in ref.split("/")[-1]:
+                ref += ":@" + digest.replace(":", "-")[:19]   # digest only: listed, checked by hand
         if ":" in ref.split("/")[-1] and "<%" not in ref and "${" not in ref:
             rel = os.path.relpath(f, ROOT)
             if rel not in found.setdefault(ref, []):
                 found[ref].append(rel)
     for f in glob.glob(os.path.join(ROOT, "docker/*/Dockerfile")):
-        froms = [l.split()[1] for l in open(f) if l.startswith("FROM ")]
+        lines = open(f).read().splitlines()
+        # ARG NAME=image, used as FROM ${NAME} (the pin a build argument can override)
+        args = dict(l.split(None, 1)[1].split("=", 1) for l in lines if l.startswith("ARG ") and "=" in l)
+        froms = [l.split()[1] for l in lines if l.startswith("FROM ")]
         if froms:
-            add(froms[-1], f)   # the image that ships (earlier ones are build stages)
+            ref = re.sub(r"\$\{(\w+)\}", lambda m: args.get(m.group(1), m.group(0)), froms[-1])
+            add(ref, f)   # the image that ships (earlier ones are build stages)
     for f in glob.glob(os.path.join(ROOT, "config/deploy.*.yml")):
         for m in re.finditer(r'^\s*image:\s*"?([^"\s]+)"?', open(f).read(), re.M):
             add(m.group(1), f)
@@ -86,6 +94,9 @@ def main():
         parsed = [(t, parse(t)) for t in all_tags]
         for tag, files in pins:
             cur = parse(tag)
+            if tag.startswith("@"):
+                rows.append((repo, tag, "pinned by digest only: check by hand", ", ".join(files)))
+                continue
             if not cur:
                 rows.append((repo, tag, "? (not a version tag)", ", ".join(files)))
                 continue

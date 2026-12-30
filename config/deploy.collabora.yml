@@ -27,7 +27,7 @@ builder:
 
 accessories:
   web:
-    image: collabora/code:26.04.6.1.1
+    image: collabora/code:26.04.7.1.1
     host: <%= ENV.fetch("SGNL_HOST") %>
     # Limits (2026-11-26): a malformed document must fail on its own, not eat
     # the shared host (a .docx ending in a bare table made LibreOffice spin and

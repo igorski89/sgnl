@@ -20,7 +20,7 @@ builder:
 
 accessories:
   web:
-    image: lissy93/dashy:4.9.19
+    image: lissy93/dashy:4.10.17
     host: <%= ENV.fetch("SGNL_HOST") %>
     options:
       network-alias: sgnl-dashy

@@ -46,7 +46,7 @@ export RESTIC_REPOSITORY="s3:https://<account-id>.eu.r2.cloudflarestorage.com/ex
 export AWS_ACCESS_KEY_ID=...  AWS_SECRET_ACCESS_KEY=...   # R2 key from the sheet
 read -rs RESTIC_PASSWORD; export RESTIC_PASSWORD           # restic password from the sheet
 R() { docker run --rm -i -e RESTIC_REPOSITORY -e RESTIC_PASSWORD \
-        -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY restic/restic:0.19.1 --no-lock "$@"; }
+        -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY restic/restic:0.20.0 --no-lock "$@"; }
 R snapshots --host bootstrap --latest 3
 R snapshots --host sgnl --latest 3
 R dump --host bootstrap latest /sgnl-bootstrap.tar | tar -x
@@ -126,7 +126,7 @@ not accept mail into an empty store).
 } | ssh root@<ip> 'install -d -m 700 /opt/sgnl/backup && umask 077 && cat > /opt/sgnl/backup/restic.env'
 # --no-lock: a restore only reads; without it restic writes a lock into the repo.
 ssh root@<ip> 'docker run --rm --env-file /opt/sgnl/backup/restic.env \
-  -v /opt/sgnl/backup:/restore restic/restic:0.19.1 \
+  -v /opt/sgnl/backup:/restore restic/restic:0.20.0 \
   --no-lock restore latest --host sgnl --target /restore/r'
 ```
 

@@ -40,7 +40,7 @@ IMAGE=$(docker inspect --format '{{.Config.Image}}' "$LIVE")
 
 echo "==> restoring listmonk's database and uploads from snapshot $SNAPSHOT"
 docker run --rm --env-file $B/restic.env -v $B/cache:/root/.cache/restic -v $B:/restore \
-  restic/restic:0.19.1 restore "$SNAPSHOT" --host sgnl --target /restore/restore-test-listmonk \
+  restic/restic:0.20.0 restore "$SNAPSHOT" --host sgnl --target /restore/restore-test-listmonk \
   --include /staging/sgnl_listmonk_data --include /staging/sgnl_listmonk_uploads -q
 D=$T/staging/sgnl_listmonk_data
 [[ -s $D/listmonk.db ]] || { echo "MISSING in backup: sgnl_listmonk_data/listmonk.db"; exit 1; }
