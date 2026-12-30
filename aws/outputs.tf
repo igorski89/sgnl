@@ -16,6 +16,11 @@ output "forwarder_function_name" {
   value = aws_lambda_function.forwarder.function_name
 }
 
+output "replayer_function_name" {
+  description = "Replays the DLQ - bin/sgnl-mail-replay, README.md \"Replaying failed messages\"."
+  value       = aws_lambda_function.replayer.function_name
+}
+
 output "forwarder_dlq_url" {
   description = "SQS queue holding SES events the forwarder gave up on - see README.md \"Replaying failed messages\"."
   value       = aws_sqs_queue.forwarder_dlq.url

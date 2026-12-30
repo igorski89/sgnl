@@ -105,6 +105,33 @@ aws iam create-policy-version \
 The Resource ARNs use `{{SGNL_PREFIX}}`, the same prefix `./tf` passes
 to Terraform as `name_prefix` (both from `instances/<name>/sgnl.env`).
 
+## The gateway's replay key (CloudShell, as root; optional)
+
+Only if admins should be able to replay waiting inbound mail from their AI
+app (`../README.md`, "Replaying failed messages"); `bin/sgnl-mail-replay`
+on your laptop works without it. Besides the SES SMTP login for sending, this is the one AWS key on
+the server, so it gets its own user whose policy
+(`mail-replay-policy.json`) allows a single action: invoking
+`example-sgnl-ses-replayer`. Render the policy as in step 2, upload it, then:
+
+```bash
+aws iam create-user --user-name example-sgnl-mail-replay
+aws iam put-user-policy --user-name example-sgnl-mail-replay \
+  --policy-name invoke-replayer --policy-document file://mail-replay-policy.json
+aws iam create-access-key --user-name example-sgnl-mail-replay
+```
+
+Store the two values in your own terminal, then deploy the gateway:
+
+```bash
+bin/sgnl-secret --instance <name> --set mcp-mail-replay-aws-access-key-id
+bin/sgnl-secret --instance <name> --set mcp-mail-replay-aws-secret-access-key
+```
+
+Take it away again: `aws iam delete-access-key` (it needs the key's id from
+`aws iam list-access-keys --user-name example-sgnl-mail-replay`), and the
+gateway's two tools answer with an error until its two secrets are removed.
+
 ## What this policy does and doesn't allow
 
 Scoped to exactly what `aws/*.tf` provisions — the one S3 bucket

@@ -2,7 +2,7 @@ data "archive_file" "forwarder" {
   type        = "zip"
   source_dir  = "${path.module}/lambda/forwarder"
   output_path = "${path.module}/lambda/forwarder.zip"
-  excludes    = ["node_modules/.cache", "*.zip"]
+  excludes    = ["node_modules/.cache", "*.zip", "replay.test.mjs"]
 }
 
 # Terraform only creates the container - it deliberately never writes a
@@ -50,10 +50,20 @@ resource "aws_iam_role_policy" "forwarder" {
         Resource = aws_sqs_queue.forwarder_dlq.arn
       },
       {
+        # The replayer (below) runs with this same role.
+        Sid      = "ReplayFailedEventsFromDLQ"
+        Effect   = "Allow"
+        Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"]
+        Resource = aws_sqs_queue.forwarder_dlq.arn
+      },
+      {
         Sid      = "WriteOwnLogs"
         Effect   = "Allow"
         Action   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = "arn:aws:logs:*:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.name_prefix}-ses-forwarder*"
+        Resource = [
+          "arn:aws:logs:*:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.name_prefix}-ses-forwarder*",
+          "arn:aws:logs:*:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.name_prefix}-ses-replayer*",
+        ]
       }
     ]
   })
@@ -108,4 +118,28 @@ resource "aws_lambda_permission" "allow_ses" {
   function_name  = aws_lambda_function.forwarder.function_name
   principal      = "ses.amazonaws.com"
   source_account = data.aws_caller_identity.current.account_id
+}
+
+# Replays the DLQ once the mail server is back: the same package as the
+# forwarder, entered at index.replay. It is only ever invoked by hand
+# (bin/sgnl-mail-replay) or by the MCP gateway's admin tool, synchronously,
+# and takes no message or address as input - what to relay, and to whom,
+# comes from the queue alone. So the gateway's AWS key
+# (bootstrap/mail-replay-policy.json) can start a replay and nothing else.
+resource "aws_lambda_function" "replayer" {
+  function_name    = "${var.name_prefix}-ses-replayer"
+  role             = aws_iam_role.forwarder.arn
+  handler          = "index.replay"
+  runtime          = "nodejs24.x"
+  # One call relays for about 50 s and answers "more" if the queue isn't
+  # empty yet; the caller repeats.
+  timeout          = 90
+  filename         = data.archive_file.forwarder.output_path
+  source_code_hash = data.archive_file.forwarder.output_base64sha256
+
+  environment {
+    variables = merge(aws_lambda_function.forwarder.environment[0].variables, {
+      DLQ_URL = aws_sqs_queue.forwarder_dlq.url
+    })
+  }
 }

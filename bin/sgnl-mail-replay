@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Delivers the incoming mail that waited in AWS while the mail server was
+down. AWS keeps every incoming message; one that could not be handed to the
+mail server after three tries waits in a queue for 14 days (aws/README.md,
+"Replaying failed messages"). This empties that queue: each message is
+handed to the mail server again and leaves the queue only once it was taken.
+
+  bin/sgnl-mail-replay --instance <name>                  # deliver what waits
+  bin/sgnl-mail-replay --instance <name> --status         # only count
+  bin/sgnl-mail-replay --instance <name> --drop-refused   # also remove mail the
+        mail server refuses for good (unknown address); its original stays
+        in S3 for 30 days
+
+Safe to run again at any time. The work happens in AWS (the function
+<prefix>-ses-replayer); this only starts it and prints its counts. Admins
+can do the same from their AI app (the gateway's admin tools).
+Exit code: 0 = nothing waits any more, 1 = something still does.
+"""
+import json, os, subprocess, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "lib"))
+import instance  # noqa: E402
+
+I = instance.load()
+args = sys.argv[1:]
+if any(a not in ("--status", "--drop-refused") for a in args) or len(args) > 1:
+    sys.exit(__doc__)
+if I.get("SGNL_ENV") == "dev":
+    sys.exit("sgnl-mail-replay: a dev instance has no AWS mail path, so nothing can wait there")
+FUNCTION = I["SGNL_PREFIX"] + "-ses-replayer"
+REGION = "eu-central-1"  # as aws/variables.tf
+
+
+def call(payload):
+    """One synchronous run of the replayer; its answer as a dict."""
+    r = subprocess.run(
+        ["./awscli", "lambda", "invoke", "--region", REGION, "--function-name", FUNCTION,
+         "--cli-binary-format", "raw-in-base64-out", "--cli-read-timeout", "120",
+         "--payload", json.dumps(payload), "/dev/stdout"],
+        cwd=os.path.join(ROOT, "aws"), capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if r.returncode:
+        sys.exit("sgnl-mail-replay: could not start the replay in AWS:\n" + r.stderr.strip())
+    # stdout: the function's answer, then the CLI's own {"StatusCode": ...}.
+    dec, out = json.JSONDecoder(), r.stdout.strip()
+    answer, end = dec.raw_decode(out)
+    meta = dec.raw_decode(out[end:].strip())[0] if out[end:].strip() else {}
+    if meta.get("FunctionError") or not isinstance(answer, dict) or "waiting" not in answer:
+        sys.exit("sgnl-mail-replay: the replay function failed: " + json.dumps(answer)[:500])
+    return answer
+
+
+def left(a):
+    return a["waiting"] + a["in_flight"]
+
+
+WHY = {
+    "unreachable": "the mail server could not be reached",
+    "login": "the mail server refused the relay's login (bin/stalwart-relay-app-password)",
+    "temporary": "the mail server said: try later",
+    "missing": "the original is no longer in S3",
+    "other": "another error (see the function's log)",
+}
+
+a = call({"action": "status"})
+if args == ["--status"] or not left(a):
+    print(f"{left(a)} incoming message(s) waiting." if left(a) else "No incoming mail is waiting.")
+    sys.exit(1 if left(a) else 0)
+
+print(f"{left(a)} incoming message(s) waiting. Delivering...")
+total = {"delivered": 0, "refused": 0, "failed": 0}
+reasons = {}
+for _ in range(60):  # one run is about 50 s of work
+    a = call({"action": "replay", "drop_refused": args == ["--drop-refused"]})
+    total["delivered"] += a["delivered"]
+    total["refused"], total["failed"] = a["refused"], a["failed"]  # the same ones every run
+    reasons = a.get("reasons", {})
+    if not a.get("more"):
+        break
+    print(f"  {total['delivered']} delivered so far, {left(a)} to go...")
+
+print(f"Delivered: {total['delivered']}.")
+if total["refused"]:
+    print(f"Refused for good by the mail server (unknown address or similar): {total['refused']}"
+          + (", removed from the queue." if args else ", kept; --drop-refused removes them."))
+if total["failed"]:
+    print(f"Not delivered, still waiting: {total['failed']}")
+    for reason, n in reasons.items():
+        print(f"  {n} x {WHY.get(reason, reason)}")
+if a.get("stopped") in ("unreachable", "login"):
+    print("Stopped early: " + WHY[a["stopped"]] + ". Fix that, then run this again.")
+# Counted here, not read from AWS: its own count of the queue lags by up to
+# a minute after a run (--status a little later shows it).
+still = total["failed"] + (0 if args else total["refused"])
+if a.get("more"):
+    print("Not finished: run this again.")
+print(f"Still waiting: {still}." if still else "Nothing is waiting any more.")
+sys.exit(1 if still or a.get("more") else 0)

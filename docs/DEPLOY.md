@@ -526,5 +526,6 @@ Code logs in through the login server and lists your mail.
 - [ ] Deliberately break the forwarder once (wrong relay app password in
       Secrets Manager), send a test mail, confirm the alarm fires, the
       message stays in S3 and lands in the DLQ, then fix and replay it
-      (`../aws/README.md`, "Replaying failed messages").
+      (`bin/sgnl-mail-replay`; `../aws/README.md`, "Replaying failed
+      messages").
 - [ ] After ~2 weeks of clean DMARC reports: `_dmarc` → `p=quarantine`.

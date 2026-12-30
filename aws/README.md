@@ -10,7 +10,7 @@ Provisions:
   password (value set manually, see below), and a CloudWatch alarm + SNS
   email subscription so a stuck forwarder actually reaches you.
 
-**Nothing has been applied.** This needs real AWS credentials — **not
+This needs real AWS credentials — **not
 root's**. See `bootstrap/README.md` first: it walks root through
 creating a properly-scoped IAM user (`example-sgnl-terraform`, policy in
 `bootstrap/terraform-policy.json`) via CloudShell, so a root access key
@@ -60,41 +60,48 @@ Lambda retries a failed relay twice (async invocation), then parks the
 original SES event in the `example-sgnl-ses-forwarder-dlq` SQS queue, and the
 `example-sgnl-ses-forwarder-dlq` alarm emails you. The raw message itself is
 still in S3 the whole time; the DLQ entry just records which one. Once
-Stalwart is reachable again, replay one entry at a time:
+Stalwart is reachable again, from the repo root:
 
 ```bash
-./awscli sqs receive-message --region eu-central-1 \
-  --queue-url "$(./tf output -raw forwarder_dlq_url)" \
-  --max-number-of-messages 1 > dlq.json
-jq -r '.Messages[0].Body | fromjson | .requestPayload' dlq.json > replay-event.json
-./awscli lambda invoke --region eu-central-1 \
-  --function-name example-sgnl-ses-forwarder --invocation-type Event \
-  --payload fileb://replay-event.json /dev/null
-# Once `logs tail` shows "relayed <messageId> -> ...", drop the entry:
-./awscli sqs delete-message --region eu-central-1 \
-  --queue-url "$(./tf output -raw forwarder_dlq_url)" \
-  --receipt-handle "$(jq -r '.Messages[0].ReceiptHandle' dlq.json)"
-rm dlq.json replay-event.json
+bin/sgnl-mail-replay --instance <name> --status   # how many wait
+bin/sgnl-mail-replay --instance <name>            # deliver them
 ```
 
-Entries are kept 14 days (the SQS maximum). A recipient that Stalwart
-rejects permanently (5xx, e.g. a mistyped address on our domain) is
-logged as `rejected ...` and *not* retried or sent to the DLQ, since it
-would fail the same way every time.
+An admin can do the same from their AI app: the MCP gateway's admin tools
+`mail_inbound_waiting` and `mail_inbound_replay`.
 
-## Not verified against a live account
+Both only start the `example-sgnl-ses-replayer` function (the forwarder's
+package, entered at `index.replay`; logic in `lambda/forwarder/replay.mjs`,
+tests: `node --test` there). It takes each entry, relays it the way the
+forwarder would have, and deletes the entry only after Stalwart took the
+message. Everything else stays in the queue for the next run, and the
+answer is counts only:
 
-Flagging plainly rather than asserting false confidence — none of this
-has been deploy-tested:
-- Whether the receiving-region rule genuinely needs no verified identity
-  (see the comment in `ses.tf`).
-- The exact `scan_enabled` / `s3_action` / `lambda_action` block shapes
-  on `aws_ses_receipt_rule` — check against whatever `hashicorp/aws`
-  provider version `main.tf` resolves to (`~> 5.0`).
-- `aws/lambda/forwarder/index.mjs` has run once, locally, against a
-  real Stalwart 0.16.25 on 465 (S3/Secrets Manager stubbed, hand-built
-  SES event). The envelope sender was preserved, both `receipt.recipients`
-  were delivered, and the Cc'd external address in `mail.destination` was
-  not contacted. It has not run inside Lambda or on a real SES event.
-  Node verifies Stalwart's certificate, so the Let's Encrypt cert on
-  `mail.sgnl` must be issued before the first relay can succeed.
+- **delivered**: in the mailbox, gone from the queue.
+- **failed**: still waiting, with the reason (mail server unreachable,
+  relay login refused, "try later", original no longer in S3). If Stalwart
+  can't be reached or refuses the login, the run stops at the first
+  message instead of failing through the whole queue.
+- **refused**: Stalwart refuses every recipient for good (5xx, e.g. a
+  mistyped address on our domain). These would fail the same way every
+  time; `--drop-refused` removes them from the queue (the original stays
+  in S3 for its 30 days). While one waits, the DLQ alarm stays on and
+  can't announce a new failure.
+
+Entries are kept 14 days (the SQS maximum); run the replay before that.
+A message can arrive twice if its entry was parked after Stalwart had
+already taken it (a timeout at the wrong moment); none is lost.
+
+The function takes no message id and no address from its caller: what to
+relay, and to whom, comes from the queue alone. That is why the gateway
+gets its own AWS key that may invoke this one function and nothing else
+(`bootstrap/README.md`, "The gateway's replay key"), and not the right to
+invoke the forwarder, which relays whatever event it is handed.
+
+## Verified on a live account
+
+The whole path runs in production: SES receiving, the S3 write, the
+forwarder in Lambda on real SES events, its retries, and the relay into
+Stalwart on 465 (Node verifies Stalwart's certificate, so the Let's
+Encrypt cert on `mail.sgnl` must be issued before the first relay can
+succeed).
