@@ -14,7 +14,7 @@
 # A data store belongs to the edition that created it: this image can't open
 # one made by upstream's own image (AGPL3/SEL edition), and the reverse. Moving
 # between them: bin/stalwart-move-server (docs/DEPLOY.md).
-ARG STALWART_IMAGE=ghcr.io/igorski89/stalwart-community:v1.3.2-sgnl.1-community@sha256:164184efab98bb3466c0eac353e7dcd18726b01ea009ead84f26878a65bed2c1
+ARG STALWART_IMAGE=ghcr.io/igorski89/stalwart-community:v1.4.0-sgnl.1-community@sha256:73c4810c56c258664d970426c2e2de9562a52667018b4cd0d04f5b0e64f42cc5
 FROM ${STALWART_IMAGE}
 # The web interface (/admin, /account) comes from the image, not from GitHub
 # at every start (stalwart/plan.ndjson: Application resourceUrl file://).

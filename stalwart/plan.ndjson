@@ -146,3 +146,7 @@
 # nobody outside can open. Upgraded servers don't even have the permissions
 # (no STALWART_UPDATE_ROLE_PERMISSIONS run).
 {"@type":"update","object":"CalendarScheduling","value":{"bookingEnable":false,"pollEnable":false}}
+# Calendar links (Stalwart 1.4: a calendar published as a read-only ICS feed
+# at a secret address) stay off: their public address answers nothing and
+# new links are refused. Upgraded servers also lack the permissions.
+{"@type":"update","object":"Calendar","value":{"publishEnable":false}}
