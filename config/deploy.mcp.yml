@@ -72,6 +72,13 @@ env:
     - SGNL_MCP_VAULT_ORG_CLIENT_ID
     - SGNL_MCP_VAULT_ORG_CLIENT_SECRET
 <% end %>
+<% if ENV["SGNL_MAIL_REPLAY"] == "1" %>
+    # Inbound mail replay (v0.1.50+; SGNL_MAIL_REPLAY=1 in the instance's
+    # sgnl.env): an AWS key that may invoke the SES replayer function and
+    # nothing else (aws/bootstrap/README.md, "The gateway's replay key").
+    - SGNL_MCP_MAIL_REPLAY_AWS_ACCESS_KEY_ID
+    - SGNL_MCP_MAIL_REPLAY_AWS_SECRET_ACCESS_KEY
+<% end %>
   clear:
     SGNL_MCP_LABEL: "SGNL - <%= ENV.fetch("SGNL_DOMAIN") %>"
     # The instance name the bin/sgnl-* tools take (--instance), for commands the
@@ -103,6 +110,13 @@ env:
     SGNL_MCP_VAULT_URL: "https://vault.<%= ENV.fetch("SGNL_APPS_DOMAIN") %>"
     SGNL_MCP_VAULT_GROUPS: "<%= org.fetch("groups").map { |k, v| "#{k}=#{v}" }.join(",") %>"
     SGNL_MCP_VAULT_EXCLUDE: "<%= Array(org["exclude"]).join(",") %>"
+<% end %>
+<% if ENV["SGNL_MAIL_REPLAY"] == "1" %>
+    # Admin tools mail_inbound_waiting / mail_inbound_replay: the function
+    # that delivers inbound mail waiting in AWS after a mail server outage
+    # (aws/README.md, "Replaying failed messages"). All four or none.
+    SGNL_MCP_MAIL_REPLAY_FUNCTION: "<%= ENV.fetch("SGNL_PREFIX") %>-ses-replayer"
+    SGNL_MCP_MAIL_REPLAY_REGION: eu-central-1
 <% end %>
     SGNL_MCP_TZ: <%= ENV.fetch("SGNL_TZ") %>
     SGNL_MCP_INTERNAL_DOMAINS: <%= ENV.fetch("SGNL_DOMAIN") %>

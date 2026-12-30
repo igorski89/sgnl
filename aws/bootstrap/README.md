@@ -121,7 +121,8 @@ aws iam put-user-policy --user-name example-sgnl-mail-replay \
 aws iam create-access-key --user-name example-sgnl-mail-replay
 ```
 
-Store the two values in your own terminal, then deploy the gateway:
+Store the two values in your own terminal, set `SGNL_MAIL_REPLAY=1` in the
+instance's `sgnl.env`, then deploy the gateway (`bin/sgnl-deploy mcp`):
 
 ```bash
 bin/sgnl-secret --instance <name> --set mcp-mail-replay-aws-access-key-id
