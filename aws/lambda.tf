@@ -63,7 +63,7 @@ resource "aws_lambda_function" "forwarder" {
   function_name    = "${var.name_prefix}-ses-forwarder"
   role             = aws_iam_role.forwarder.arn
   handler          = "index.handler"
-  runtime          = "nodejs22.x"
+  runtime          = "nodejs24.x"
   timeout          = 30
   filename         = data.archive_file.forwarder.output_path
   source_code_hash = data.archive_file.forwarder.output_base64sha256
