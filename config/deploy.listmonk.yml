@@ -10,7 +10,7 @@
 # sqlite; docker/listmonk/Dockerfile builds a pinned tag). The database is
 # one SQLite file in sgnl_listmonk_data, backed up like Forgejo's
 # (pause + copy of the volume, docs/BACKUPS.md). Until 2026-11 listmonk
-# ran the vendor image on its own Postgres (accessory below, retired).
+# ran the vendor image on its own Postgres (removed 2026-12-31).
 #
 # Stop-first (bin/sgnl-deploy): two containers on one SQLite file would
 # both run the campaign sender.
@@ -76,27 +76,3 @@ env:
     LISTMONK_api_jwt__clients: "sgnl-mcp"
   secret:
     - LISTMONK_ADMIN_PASSWORD
-
-accessories:
-  # RETIRED (listmonk moved to SQLite): kept, stopped, as the way back
-  # until it's deleted (instances/<name>/docs/TODO.md). Not booted by any script.
-  postgres:
-    # Postgres 18's image keeps its data under /var/lib/postgresql/18/docker,
-    # so the volume is mounted at /var/lib/postgresql.
-    image: postgres:18.7-alpine
-    host: <%= ENV.fetch("SGNL_HOST") %>
-    options:
-      network-alias: sgnl-listmonk-db
-      memory: 256m
-    volumes:
-      - "sgnl_listmonk_db18:/var/lib/postgresql"
-    files:
-      - postgres/initdb-app-user.sh:/docker-entrypoint-initdb.d/90-app-user.sh
-    env:
-      clear:
-        TZ: "<%= ENV.fetch("SGNL_TZ") %>"
-        POSTGRES_USER: "dbadmin"
-        POSTGRES_DB: "listmonk"
-        SGNL_DB_APP_USER: "listmonk"
-      secret:
-        - POSTGRES_PASSWORD:LISTMONK_POSTGRES_PASSWORD
