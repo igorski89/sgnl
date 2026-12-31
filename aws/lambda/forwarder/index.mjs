@@ -58,12 +58,16 @@ async function streamToBuffer(stream) {
 }
 
 function withVerdictHeaders(raw, receipt) {
+  // The DMARC verdict is the message's very first line on purpose: the
+  // mail server's spam rule SGNL_SES_DMARC_PASS (../../../stalwart/plan.ndjson)
+  // trusts it only there. A sender can write a header of the same name,
+  // but never above this block.
   const lines = [
+    `X-SES-DMARC-Verdict: ${receipt.dmarcVerdict?.status ?? "UNKNOWN"}`,
     `X-SES-Spam-Verdict: ${receipt.spamVerdict?.status ?? "UNKNOWN"}`,
     `X-SES-Virus-Verdict: ${receipt.virusVerdict?.status ?? "UNKNOWN"}`,
     `X-SES-SPF-Verdict: ${receipt.spfVerdict?.status ?? "UNKNOWN"}`,
     `X-SES-DKIM-Verdict: ${receipt.dkimVerdict?.status ?? "UNKNOWN"}`,
-    `X-SES-DMARC-Verdict: ${receipt.dmarcVerdict?.status ?? "UNKNOWN"}`,
   ];
   return Buffer.concat([Buffer.from(lines.join("\r\n") + "\r\n"), raw]);
 }

@@ -104,6 +104,20 @@
 # X-SES-*-Verdict headers.
 {"@type":"update","object":"MtaStageData","value":{"enableSpamFilter":{"match":{"0":{"if":"authenticated_as == 'ses-relay@{{SGNL_DOMAIN}}'","then":"true"}},"else":"is_empty(authenticated_as)"},"dkimSignDomain":{"match":{},"else":"false"}}}
 {"@type":"update","object":"SenderAuth","value":{}}
+# Trust SES's DMARC check on relayed inbound mail. The mail server can't
+# check DMARC itself here (the mail comes from our relay, not from the
+# sender's server), so every inbound mail gets DMARC_NA (+1.0) on its way to
+# the spam threshold (5.0). SES did check, and the Lambda writes the result
+# as the message's FIRST line. This rule gives a mail SES passed what the
+# server's own DMARC pass would have given it: DMARC_NA taken back (-1.0)
+# plus DMARC_POLICY_ALLOW (-0.5). Spoof-safe: only for mail from the relay
+# account, and only the first line counts (starts_with on the raw message):
+# a sender can add a header of that name but can't put it above the
+# Lambda's. Any other verdict (FAIL, GRAY, ...) gets nothing and changes
+# nothing. The server's rule updates never remove or change these two
+# (they only add and update their own, and never touch an existing tag).
+{"@type":"upsert","object":"SpamRule","matchOn":["name"],"value":{"sgnl-ses-dmarc-pass":{"@type":"Any","name":"SGNL_SES_DMARC_PASS","description":"SES passed DMARC for this relayed inbound mail","enable":true,"priority":10,"condition":{"match":{"0":{"if":"authenticated_as == 'ses-relay@{{SGNL_DOMAIN}}' && starts_with(body.raw, 'X-SES-DMARC-Verdict: PASS')","then":"'SES_DMARC_PASS'"}},"else":"false"}}}}
+{"@type":"upsert","object":"SpamTag","matchOn":["tag"],"value":{"sgnl-ses-dmarc-pass":{"@type":"Score","tag":"SES_DMARC_PASS","score":-1.5}}}
 {"@type":"update","object":"MtaOutboundStrategy","value":{"route":{"match":{"0":{"if":"is_local_domain(rcpt_domain)","then":"'local'"}},"else":"'ses'"},"tls":{"match":{"0":{"if":"is_local_domain(rcpt_domain)","then":"'default'"}},"else":"'ses-starttls'"}}}
 
 # --- Auto-ban (defaults allow 100 failed logins per IP per day) ---------

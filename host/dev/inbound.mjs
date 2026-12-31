@@ -33,5 +33,7 @@ const messageId = 'dev-' + Date.now();
 const pass = { status: 'PASS' };
 await handler({ Records: [{ ses: {
   mail: { messageId, source: FROM },
-  receipt: { recipients: RCPTS.split(','), spamVerdict: pass, virusVerdict: pass, spfVerdict: pass, dkimVerdict: pass, dmarcVerdict: pass },
+  // SES_DMARC_VERDICT: another DMARC verdict than PASS (FAIL, GRAY, PROCESSING_FAILED), for spam rule tests.
+  receipt: { recipients: RCPTS.split(','), spamVerdict: pass, virusVerdict: pass, spfVerdict: pass, dkimVerdict: pass,
+    dmarcVerdict: { status: process.env.SES_DMARC_VERDICT || 'PASS' } },
 } }] });
