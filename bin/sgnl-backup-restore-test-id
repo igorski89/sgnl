@@ -37,10 +37,14 @@ DB=$T/staging/sgnl_id_data/db.sqlite3
 [[ -s $DB ]] || { echo "MISSING in backup: sgnl_id_data/db.sqlite3"; exit 1; }
 echo "    restored: $(du -h "$DB" | cut -f1)"
 
-python3 - "$DB" /var/lib/docker/volumes/sgnl_id_data/_data/db.sqlite3 <<'PY'
+# The restored database is a scratch copy and is opened read-write: one
+# copied with changes still in its -wal file can't be read read-only. The
+# live one is read through a copy, never in place.
+LIVECOPY=$T/live-copy; mkdir -p "$LIVECOPY"
+cp /var/lib/docker/volumes/sgnl_id_data/_data/db.sqlite3* "$LIVECOPY"/
+python3 - "$DB" "$LIVECOPY/db.sqlite3" <<'PY'
 import sqlite3, sys
-ro = lambda p: sqlite3.connect(f"file:{p}?mode=ro", uri=True)
-r, l = ro(sys.argv[1]), ro(sys.argv[2])
+r, l = sqlite3.connect(sys.argv[1]), sqlite3.connect(sys.argv[2])
 ok = r.execute("pragma integrity_check").fetchone()[0]
 print(f"    integrity_check: {ok}")
 if ok != "ok": sys.exit(1)
