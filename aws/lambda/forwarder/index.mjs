@@ -34,6 +34,11 @@ const STALWART_PORT = Number(process.env.STALWART_PORT ?? 465);
 const RELAY_USERNAME = process.env.RELAY_USERNAME;
 const RELAY_SECRET_ARN = process.env.RELAY_SECRET_ARN;
 const DLQ_URL = process.env.DLQ_URL;
+// The name this relay gives in EHLO. Without one, nodemailer uses the
+// machine's host name, which in Lambda is a link-local IP: the mail server's
+// spam filter scores a bare-IP HELO (HELO_BAREIP, HELO_IP_A: 4 of the 5
+// points that make a message spam) on every inbound mail.
+const HELO_NAME = process.env.RELAY_HELO_NAME || undefined;
 
 let cachedPassword;
 async function relayPassword() {
@@ -66,6 +71,7 @@ function withVerdictHeaders(raw, receipt) {
 async function makeTransport(options = {}) {
   return nodemailer.createTransport({
     ...options,
+    name: HELO_NAME,
     host: STALWART_HOST,
     port: STALWART_PORT,
     // Implicit TLS on 465 (Stalwart 0.16's default submission listener):

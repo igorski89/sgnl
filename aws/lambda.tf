@@ -86,6 +86,10 @@ resource "aws_lambda_function" "forwarder" {
       STALWART_PORT    = tostring(var.stalwart_submission_port)
       RELAY_USERNAME   = var.relay_username
       RELAY_SECRET_ARN = aws_secretsmanager_secret.relay_password.arn
+      # The EHLO name: the SES endpoint the mail came in through. Lambda's
+      # own host name is a bare IP, which the spam filter counts against
+      # every message (lambda/forwarder/index.mjs).
+      RELAY_HELO_NAME  = "inbound-smtp.${var.region}.amazonaws.com"
     }
   }
 }
